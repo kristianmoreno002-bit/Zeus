@@ -726,3 +726,272 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* ---------- Campos con ayuda y fila en línea ---------- */
+
+.field-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.field-inline .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.field__hint {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- Ajustes: estados y filas con control ---------- */
+
+.settings-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+}
+
+.settings-line label {
+  font-weight: 600;
+}
+
+.settings-line .select {
+  width: auto;
+  min-width: 120px;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.status::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--neutral);
+  content: "";
+}
+
+.status.is-on {
+  color: var(--ink);
+}
+
+.status.is-on::before {
+  background: #1f9d63;
+}
+
+.status.is-warn::before {
+  background: #d98a00;
+}
+
+.settings-note {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- Botón de instalar (barra lateral) ---------- */
+
+.install-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  margin-bottom: var(--s3);
+  padding: 9px var(--s3);
+  border: 1px solid var(--storm-2);
+  border-radius: var(--radius-m);
+  color: var(--storm-ink);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  text-align: left;
+}
+
+.install-btn:hover {
+  background: var(--storm-2);
+}
+
+.install-btn[hidden] {
+  display: none;
+}
+
+/* ---------- Vincular dispositivos ---------- */
+
+.sync-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.sync-choice {
+  display: grid;
+  gap: var(--s3);
+}
+
+.sync-choice button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  text-align: left;
+}
+
+.sync-choice button:hover {
+  border-color: var(--ink-3);
+  background: var(--surface-3);
+}
+
+.sync-choice strong {
+  font-size: var(--fs-md);
+}
+
+.sync-choice span {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.qr-box {
+  display: grid;
+  place-items: center;
+  padding: var(--s3);
+  border-radius: var(--radius-m);
+  background: #fff;
+}
+
+.qr-box canvas {
+  width: min(100%, 260px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.sync-code {
+  width: 100%;
+  min-height: 84px;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+.scan-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  background: #000;
+}
+
+.scan-box video {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  object-fit: cover;
+}
+
+.verify-code {
+  padding: var(--s4);
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  font-family: var(--font-display);
+  font-size: 2.75rem;
+  font-weight: 800;
+  letter-spacing: 0.25em;
+  text-align: center;
+  text-indent: 0.25em;
+}
+
+.sync-state {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.sync-state::before {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: sync-spin 0.9s linear infinite;
+  content: "";
+}
+
+.sync-state.is-done::before,
+.sync-state.is-error::before {
+  border: 0;
+  animation: none;
+}
+
+.sync-state.is-done::before {
+  background: #1f9d63;
+}
+
+.sync-state.is-error::before {
+  background: var(--danger);
+}
+
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-state::before {
+    animation-duration: 3s;
+  }
+}
+
+/* Botón que parece enlace dentro de un texto */
+.link-btn {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  color: var(--ink);
+}
+
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.check-line input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.sync-steps h4 {
+  font-size: var(--fs-base);
+  font-weight: 700;
+}
+
+.settings-note.is-attention {
+  padding: var(--s2) var(--s3);
+  border-radius: var(--radius-m);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+}

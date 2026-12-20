@@ -91,6 +91,24 @@
     return node;
   }
 
+  /** Marca de fecha límite de un proyecto: con borde en vez de relleno y sin arrastrar. */
+  function deadlineChip(project) {
+    const done = store.projectComplete(project.id);
+    return h(
+      'a',
+      {
+        class: 'chip chip--deadline' + (done ? ' is-done' : ''),
+        href: '#/proyectos/' + project.id,
+        style: { '--c': project.color },
+        'aria-label': 'Vence el proyecto ' + project.name,
+        title: 'Vence el proyecto ' + project.name,
+        onclick: (e) => e.stopPropagation(),
+      },
+      icon('flag'),
+      h('span', { class: 'chip__title' }, project.name)
+    );
+  }
+
   function reschedule(iso) {
     return (task) => {
       if (task.date === iso) return;
@@ -111,11 +129,13 @@
     return capitalize(D.long(iso)) + ', ' + (count ? count + ' ' + plural(count, 'elemento', 'elementos') : 'sin elementos');
   }
 
-  function monthCell(day, items, cursor) {
+  function monthCell(day, items, deadlines, cursor) {
     const iso = D.toISO(day);
     const today = D.todayISO();
-    const shown = items.length > MAX_CHIPS ? items.slice(0, MAX_CHIPS - 1) : items;
-    const more = items.length - shown.length;
+    const entries = deadlines.map((p) => () => deadlineChip(p)).concat(items.map((t) => () => chip(t)));
+    const shown = entries.length > MAX_CHIPS ? entries.slice(0, MAX_CHIPS - 1) : entries;
+    const more = entries.length - shown.length;
+    const total = entries.length;
 
     const cell = h(
       'div',
@@ -135,7 +155,7 @@
         h(
           'button',
           {
-            class: 'cal-cell__num', type: 'button', 'aria-label': dayLabel(iso, items.length),
+            class: 'cal-cell__num', type: 'button', 'aria-label': dayLabel(iso, total),
             'aria-pressed': String(iso === state.selected), 'aria-current': iso === today ? 'date' : null,
             'data-focus-key': 'day-' + iso,
           },
@@ -150,7 +170,7 @@
       h(
         'div',
         { class: 'cal-cell__items' },
-        shown.map(chip),
+        shown.map((make) => make()),
         more ? h('button', { class: 'cal-cell__more', type: 'button', onclick: (e) => { e.stopPropagation(); select(iso); } }, '+' + more + ' más') : null
       )
     );
@@ -160,16 +180,22 @@
 
   function monthView() {
     const byDate = store.groupByDate();
+    const limits = store.deadlinesByDate();
     return h(
       'div',
       { class: 'cal', role: 'group', 'aria-label': 'Calendario de ' + D.monthTitle(state.cursor) },
       h('div', { class: 'cal__weekdays', 'aria-hidden': 'true' }, D.WEEKDAYS_MON_FIRST.map((d) => h('span', null, d))),
-      h('div', { class: 'cal__grid' }, D.monthGrid(state.cursor).map((day) => monthCell(day, byDate.get(D.toISO(day)) || [], state.cursor)))
+      h(
+        'div',
+        { class: 'cal__grid' },
+        D.monthGrid(state.cursor).map((day) => monthCell(day, byDate.get(D.toISO(day)) || [], limits.get(D.toISO(day)) || [], state.cursor))
+      )
     );
   }
 
   function weekView() {
     const byDate = store.groupByDate();
+    const limits = store.deadlinesByDate();
     const start = D.startOfWeek(state.cursor);
     const today = D.todayISO();
     const cols = [];
@@ -177,10 +203,12 @@
       const day = D.addDays(start, i);
       const iso = D.toISO(day);
       const items = byDate.get(iso) || [];
+      const deadlines = limits.get(iso) || [];
       const col = h(
         'section',
-        { class: 'wk-col' + (iso === today ? ' is-today' : ''), 'aria-label': dayLabel(iso, items.length) },
+        { class: 'wk-col' + (iso === today ? ' is-today' : ''), 'aria-label': dayLabel(iso, items.length + deadlines.length) },
         h('div', { class: 'wk-col__head' }, h('span', { class: 'cal-cell__num' }, day.getDate()), h('span', { class: 'wk-col__name' }, D.DAYS_SHORT[day.getDay()])),
+        deadlines.map(deadlineChip),
         items.map(chip),
         h('button', { class: 'btn btn--ghost btn--sm', type: 'button', 'aria-label': 'Añadir al ' + D.long(iso), onclick: () => Z.taskDialog.open({ date: iso }) }, icon('plus'), 'Añadir')
       );
@@ -193,14 +221,31 @@
   function dayPanel() {
     const iso = state.selected;
     const items = store.itemsOnDate(iso);
+    const deadlines = store.deadlinesByDate().get(iso) || [];
+    const limitRows = deadlines.map((p) =>
+      h(
+        'li',
+        { class: 'task-row' },
+        h('span', { class: 'event-mark', style: { color: p.color } }, icon('flag'), h('span', { class: 'sr-only' }, 'Fecha límite')),
+        h(
+          'a',
+          { class: 'task-row__main', href: '#/proyectos/' + p.id },
+          h('span', { class: 'task-row__title' }, 'Vence el proyecto «' + p.name + '»'),
+          h('span', { class: 'task-row__meta' }, C.projectPill(p))
+        )
+      )
+    );
     return h(
       'aside',
       { class: 'day-panel', 'aria-label': 'Detalle del día' },
       h('div', null, h('h2', null, capitalize(D.long(iso))), h('p', { class: 'day-panel__sub' }, D.distance(iso))),
       C.quickAdd({ key: 'quick-calendar', placeholder: 'Añade una tarea', defaults: { date: iso } }),
+      limitRows.length ? h('ul', { class: 'task-list' }, limitRows) : null,
       items.length
         ? C.taskList(items, { showDate: false })
-        : C.emptyState('Sin nada este día', 'Escribe una tarea arriba o arrastra una desde otro día.'),
+        : limitRows.length
+          ? null
+          : C.emptyState('Sin nada este día', 'Escribe una tarea arriba o arrastra una desde otro día.'),
       h('button', { class: 'btn btn--ghost btn--sm', type: 'button', onclick: () => Z.taskDialog.open({ date: iso, type: 'evento' }) }, icon('clock'), 'Añadir un evento')
     );
   }

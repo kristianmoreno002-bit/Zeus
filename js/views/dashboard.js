@@ -35,7 +35,19 @@
         null,
         h('h2', { id: 'wl-title' }, 'Bienvenido a Zeus'),
         h('p', null, 'Zeus es una herramienta poderosa y versátil para gestionar tus proyectos y tareas de manera eficiente.'),
-        h('p', null, 'Ya hay datos de ejemplo para que explores. Puedes borrarlos desde Ajustes cuando quieras.')
+        h('p', null, 'Todo lo que escribas se queda en este dispositivo: no hay cuentas ni servidores.'),
+        h(
+          'button',
+          {
+            class: 'btn btn--ghost welcome__sample',
+            type: 'button',
+            onclick: () => {
+              store.loadSample();
+              Z.ui.toast('Datos de ejemplo cargados. Puedes borrarlos desde Ajustes.');
+            },
+          },
+          'Cargar datos de ejemplo'
+        )
       ),
       h(
         'form',
@@ -105,6 +117,56 @@
     );
   }
 
+  /** Tareas y proyectos que vencen dentro del plazo de aviso (10 días por defecto). */
+  function dueSoonPanel() {
+    // Lo de hoy y lo atrasado ya tiene su bloque; aquí van las tareas de mañana en adelante y los proyectos
+    // Los proyectos van primero: son pocos y su fecha pesa más que la de una tarea suelta
+    const all = Z.reminders.dueSoon().filter((i) => i.kind === 'project' || i.daysLeft >= 1);
+    const items = all.filter((i) => i.kind === 'project').concat(all.filter((i) => i.kind !== 'project'));
+    const days = Z.reminders.getSettings().daysBefore;
+    const enabled = Z.reminders.getSettings().enabled && Z.reminders.permission() === 'granted';
+
+    const rows = items.slice(0, 7).map((item) => {
+      const iso = D.toISO(D.addDays(D.today(), item.daysLeft));
+      const late = item.daysLeft < 0;
+      const isProject = item.kind === 'project';
+      return h(
+        'li',
+        { class: 'due-row' + (late ? ' is-overdue' : '') },
+        h('span', { class: 'due-row__mark', 'aria-hidden': 'true' }, icon(isProject ? 'flag' : 'check')),
+        h(
+          isProject ? 'a' : 'button',
+          isProject
+            ? { class: 'due-row__main', href: '#/proyectos/' + item.id }
+            : { class: 'due-row__main', type: 'button', onclick: () => Z.taskDialog.open({ id: item.id }) },
+          h('span', { class: 'due-row__title' }, isProject ? 'Proyecto «' + item.title + '»' : item.title),
+          h('span', { class: 'due-row__when' }, D.dueText(iso))
+        )
+      );
+    });
+
+    const hidden = items.length - rows.length;
+    const canNotify = Z.reminders.supported;
+
+    return h(
+      'section',
+      { class: 'panel', 'aria-labelledby': 'dash-due' },
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'dash-due' }, 'Vencen pronto'), h('span', { class: 'muted' }, 'próximos ' + days + ' días')),
+      rows.length
+        ? h('ul', { class: 'due-list' }, rows)
+        : C.emptyState('Nada por vencer', 'Las tareas y proyectos con fecha aparecen aquí con tiempo de sobra.'),
+      hidden > 0 ? h('a', { class: 'muted due-more', href: '#/tareas' }, 'y ' + hidden + ' más en Tareas') : null,
+      canNotify && !enabled
+        ? h(
+            'button',
+            { class: 'btn btn--subtle btn--sm due-notify', type: 'button', onclick: () => Z.settings.open({ focus: 'reminders' }) },
+            icon('clock'),
+            'Activar avisos'
+          )
+        : null
+    );
+  }
+
   function render() {
     const s = store.get();
     const todayISO = D.todayISO();
@@ -148,6 +210,7 @@
         h(
           'div',
           { class: 'dash__side' },
+          dueSoonPanel(),
           h('section', { class: 'panel', 'aria-labelledby': 'dash-week' }, h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'dash-week' }, 'Esta semana'), h('a', { class: 'muted', href: '#/calendario' }, 'Abrir calendario')), weekStrip()),
           h('section', { class: 'panel', 'aria-labelledby': 'dash-projects' }, h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'dash-projects' }, 'Proyectos')), projectLines()),
           pinned

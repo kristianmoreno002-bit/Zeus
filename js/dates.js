@@ -7,7 +7,8 @@
 (function () {
   'use strict';
 
-  const Z = (window.Zeus = window.Zeus || {});
+  // globalThis: este archivo también lo carga el service worker, que no tiene `window`
+  const Z = (globalThis.Zeus = globalThis.Zeus || {});
 
   const DAYS_LONG = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   const DAYS_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -86,6 +87,17 @@
     return 'Hace ' + -diff + ' días';
   }
 
+  /** "Vence hoy", "Vence en 9 días", "Venció hace 3 días" (para fechas límite). */
+  function dueText(iso) {
+    const diff = diffDays(iso, todayISO());
+    if (diff === 0) return 'Vence hoy';
+    if (diff === 1) return 'Vence mañana';
+    if (diff > 1 && diff <= 14) return 'Vence en ' + diff + ' días';
+    if (diff > 14) return 'Vence el ' + DAYS_SHORT[parse(iso).getDay()] + ' ' + short(iso);
+    if (diff === -1) return 'Venció ayer';
+    return 'Venció hace ' + -diff + ' días';
+  }
+
   const monthTitle = (d) => MONTHS_LONG[d.getMonth()] + ' de ' + d.getFullYear();
 
   function weekTitle(start, end) {
@@ -136,7 +148,7 @@
   Z.dates = {
     DAYS_LONG, DAYS_SHORT, MONTHS_LONG, MONTHS_SHORT, WEEKDAYS_MON_FIRST,
     toISO, parse, today, todayISO, addDays, addMonths, startOfMonth, startOfWeek,
-    diffDays, monthGrid, long, short, relative, distance, monthTitle, weekTitle,
+    diffDays, monthGrid, long, short, relative, distance, dueText, monthTitle, weekTitle,
     formatTime, greeting, stamp,
   };
 })();

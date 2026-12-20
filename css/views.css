@@ -1065,3 +1065,145 @@
     gap: 0;
   }
 }
+
+
+/* ==========================================================================
+   Fechas límite de proyectos
+   ========================================================================== */
+
+.proj-card__due {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.proj-card__due .icon,
+.proj-due .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.proj-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--s2);
+  color: var(--ink-2);
+  font-weight: 700;
+}
+
+.proj-due.is-overdue {
+  color: var(--danger);
+}
+
+/* Marca de fecha límite en el calendario: contorno con el color del proyecto */
+.chip--deadline {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--c, var(--neutral));
+  cursor: pointer;
+}
+
+.chip--deadline:hover {
+  background: color-mix(in srgb, var(--c, var(--neutral)) 12%, var(--surface));
+}
+
+.chip--deadline .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--c, var(--neutral));
+}
+
+/* Vencen pronto */
+.due-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.due-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.due-row:last-child {
+  border-bottom: 0;
+}
+
+.due-row__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--ink-3);
+}
+
+.due-row__mark .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.due-row__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  border-radius: var(--radius-s);
+  text-align: left;
+}
+
+.due-row__title {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.due-row__when {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.due-row.is-overdue .due-row__when {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.due-row__main:hover .due-row__title {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.due-more {
+  display: inline-block;
+  margin-top: var(--s2);
+  font-size: var(--fs-sm);
+}
+
+.due-notify {
+  margin-top: var(--s3);
+}
+
+/* Bienvenida: botón secundario sobre fondo oscuro */
+.welcome__sample {
+  margin-top: var(--s3);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: var(--storm-ink);
+}
+
+.welcome .welcome__sample:hover:not(:disabled) {
+  background: var(--storm-2);
+  color: #fff;
+}
+
+/* En pantallas pequeñas cada elemento del calendario es un punto; las fechas límite, un anillo */
+@media (max-width: 640px) {
+  .cal-cell .chip--deadline {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--c, var(--neutral));
+  }
+}

@@ -17,6 +17,7 @@
 
     const cards = projects.map((p) => {
       const stats = store.projectStats(p.id);
+      const showDue = p.dueDate && !store.projectComplete(p.id);
       return h(
         'a',
         { class: 'proj-card', href: '#/proyectos/' + p.id, style: { '--c': p.color } },
@@ -25,6 +26,7 @@
         h(
           'div',
           { class: 'proj-card__foot' },
+          showDue ? h('span', { class: 'proj-card__due' }, icon('flag'), D.dueText(p.dueDate)) : null,
           C.segments(stats),
           h('span', null, stats.total ? stats.done + ' de ' + stats.total + ' ' + plural(stats.total, 'tarea hecha', 'tareas hechas') : 'Sin tareas todavía')
         )
@@ -107,7 +109,15 @@
           'div',
           null,
           h('div', { class: 'proj-title' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), h('h1', null, project.name)),
-          project.description ? h('p', { class: 'page-head__lead' }, project.description) : null
+          project.description ? h('p', { class: 'page-head__lead' }, project.description) : null,
+          project.dueDate
+            ? h(
+                'p',
+                { class: 'proj-due' + (!store.projectComplete(project.id) && project.dueDate < D.todayISO() ? ' is-overdue' : '') },
+                icon('flag'),
+                D.dueText(project.dueDate) + ', ' + D.long(project.dueDate)
+              )
+            : null
         ),
         h('div', { class: 'page-head__actions' }, h('button', { class: 'btn btn--subtle', type: 'button', onclick: () => Z.projectDialog.open({ id: project.id }) }, icon('edit'), 'Editar proyecto'))
       ),

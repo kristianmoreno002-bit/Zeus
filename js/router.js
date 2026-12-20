@@ -138,8 +138,20 @@
     return {};
   }
 
+  /** Atajo de la app instalada: abre el formulario de nueva tarea y vuelve a Inicio. */
+  const newTaskView = {
+    nav: 'inicio',
+    title: 'Nueva tarea',
+    render() {
+      go('/inicio', { replace: true });
+      setTimeout(() => Z.taskDialog && Z.taskDialog.open({ date: Z.dates.todayISO() }), 80);
+      return null;
+    },
+  };
+
   function start() {
     add('/inicio', Z.views.dashboard);
+    add('/nueva-tarea', newTaskView);
     add('/calendario', Z.views.calendar);
     add('/tareas', Z.views.tasks);
     add('/proyectos', Z.views.projects);

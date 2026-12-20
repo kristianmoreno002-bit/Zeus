@@ -1,16 +1,24 @@
-<!doctype html>
-<html lang="es" data-theme="light">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Zeus</title>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Zeus</title>
+  <meta name="claude:search" content="Espacio personal para organizar proyectos, tareas y notas, con calendario, fechas límite de proyectos, avisos de vencimiento y vinculación entre dispositivos. Los datos se guardan en el propio dispositivo.">
   <meta name="description" content="Zeus es una herramienta poderosa y versátil para gestionar tus proyectos y tareas de manera eficiente.">
   <meta name="color-scheme" content="light dark">
-  <link rel="icon" href="assets\favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#111735">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Zeus">
+  <meta property="og:title" content="Zeus">
+  <meta property="og:description" content="Zeus es una herramienta poderosa y versátil para gestionar tus proyectos y tareas de manera eficiente.">
+  <meta property="og:type" content="website">
+
+  <!-- Tipografías propias: no se pide nada a servidores externos -->
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/fonts.css">
 
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
@@ -20,9 +28,8 @@
 
   <!-- Aplica el tema antes de pintar para evitar el parpadeo -->
   <script src="js/boot-theme.js"></script>
-</head>
-<body>
-  <a class="skip-link" href="#main">Saltar al contenido</a>
+
+<a class="skip-link" href="#main">Saltar al contenido</a>
 
   <!-- Iconos: se usan con <use href="#i-nombre"> desde js/ui.js -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -62,7 +69,11 @@
       </a>
       <nav class="nav" id="nav" aria-label="Secciones"></nav>
       <div class="side-projects" id="sidebar-projects"></div>
-      <p class="sidebar__foot">Tus datos se guardan solo en este navegador.</p>
+      <button class="install-btn" id="install-btn" type="button" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+        <span>Instalar Zeus</span>
+      </button>
+      <p class="sidebar__foot">Tus datos se guardan solo en este dispositivo.</p>
     </aside>
 
     <div class="workspace">
@@ -103,11 +114,17 @@
   <script defer src="js/dates.js"></script>
   <script defer src="js/ui.js"></script>
   <script defer src="js/store.js"></script>
+  <script defer src="js/reminders-core.js"></script>
+  <script defer src="js/reminders.js"></script>
+  <script defer src="js/pwa.js"></script>
   <script defer src="js/components.js"></script>
   <script defer src="js/task-dialog.js"></script>
   <script defer src="js/project-dialog.js"></script>
   <script defer src="js/settings.js"></script>
   <script defer src="js/palette.js"></script>
+  <script defer src="js/qr.js"></script>
+  <script defer src="js/sync.js"></script>
+  <script defer src="js/sync-panel.js"></script>
   <script defer src="js/views/dashboard.js"></script>
   <script defer src="js/views/calendar.js"></script>
   <script defer src="js/views/tasks.js"></script>
@@ -115,5 +132,7 @@
   <script defer src="js/views/notes.js"></script>
   <script defer src="js/router.js"></script>
   <script defer src="js/main.js"></script>
-</body>
-</html>
+
+
+
+</body></html>

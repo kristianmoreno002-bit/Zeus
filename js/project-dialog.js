@@ -25,6 +25,13 @@
     const error = h('p', { class: 'field__error', id: 'pd-error', role: 'alert' });
     const description = h('textarea', { class: 'textarea', id: 'pd-description', maxlength: 400, placeholder: 'Para qué es este proyecto (opcional)' }, existing ? existing.description : '');
 
+    const due = h('input', { class: 'input', type: 'date', id: 'pd-due', value: existing && existing.dueDate ? existing.dueDate : '' });
+    const clearDue = h(
+      'button',
+      { class: 'btn btn--ghost btn--sm', type: 'button', onclick: () => { due.value = ''; due.focus(); } },
+      'Quitar fecha'
+    );
+
     const swatches = Z.config.colors.map((c) =>
       h(
         'label',
@@ -44,6 +51,13 @@
       ),
       h('div', { class: 'field' }, h('label', { class: 'field__label', for: 'pd-name' }, 'Nombre'), name, error),
       h('div', { class: 'field' }, h('label', { class: 'field__label', for: 'pd-description' }, 'Descripción'), description),
+      h(
+        'div',
+        { class: 'field' },
+        h('label', { class: 'field__label', for: 'pd-due' }, 'Fecha límite (opcional)'),
+        h('div', { class: 'field-inline' }, due, clearDue),
+        h('p', { class: 'field__hint' }, 'Si la pones, aparece en el calendario y Zeus te avisa desde unos días antes.')
+      ),
       h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Color'), h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Color' }, swatches)),
       h(
         'div', { class: 'modal__foot' },
@@ -66,7 +80,7 @@
         return;
       }
       const checked = swatches.map((l) => l.firstElementChild).find((i) => i.checked);
-      const data = { name: value, description: description.value.trim(), color: checked ? checked.value : selected };
+      const data = { name: value, description: description.value.trim(), color: checked ? checked.value : selected, dueDate: due.value || null };
       dlg.close();
       Z.ui.toast('Guardado');
       if (existing) {

@@ -65,9 +65,43 @@
     });
   }
 
+  function wireInstall() {
+    const btn = $('#install-btn');
+    const paint = () => (btn.hidden = !Z.pwa.canInstall());
+    btn.addEventListener('click', () => Z.pwa.install());
+    document.addEventListener('zeus:pwa', paint);
+    paint();
+  }
+
+  /**
+   * Abrir Zeus desde el código QR de otro dispositivo trae la invitación en la dirección
+   * (#vincular=…). Se quita de la barra y se abre el asistente con ese código.
+   */
+  function takeLinkCode() {
+    const m = /^#vincular=([^&]+)/.exec(location.hash);
+    if (!m) return null;
+    let code = m[1];
+    try {
+      code = decodeURIComponent(code);
+    } catch (e) {
+      /* se usa tal cual */
+    }
+    history.replaceState(null, '', location.pathname + location.search + '#/inicio');
+    return code;
+  }
+
+  function openLink(code) {
+    if (code) Z.settings.open({ focus: 'link', code });
+  }
+
   renderNav();
   renderThemeButton();
   wire();
+  wireInstall();
+
+  const pendingCode = takeLinkCode();
+  window.addEventListener('hashchange', () => openLink(takeLinkCode()));
+
   Z.router.start();
   renderSidebarProjects();
 
@@ -75,4 +109,12 @@
     renderSidebarProjects();
     Z.router.refresh();
   });
+
+  // Sin conexión y avisos: funcionan por su cuenta y no bloquean el arranque
+  Z.pwa.watchConnection();
+  Z.pwa.register();
+  Z.reminders.start();
+  document.addEventListener('zeus:reminders', () => Z.router.refresh());
+
+  if (pendingCode) setTimeout(() => openLink(pendingCode), 200);
 })();

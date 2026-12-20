@@ -2,6 +2,9 @@
    Zeus · datos
    Un único estado en memoria que se guarda en localStorage tras cada cambio.
    Las vistas se suscriben con subscribe() y se vuelven a pintar solas.
+
+   Para poder combinar los datos de dos dispositivos, cada tarea, proyecto y
+   nota lleva `modifiedAt`, y lo que se borra deja una "lápida" en `deleted`.
    ========================================================================== */
 (function () {
   'use strict';
@@ -14,7 +17,9 @@
   const PRIORITIES = ['alta', 'media', 'baja'];
   const STATUSES = ['todo', 'doing', 'done'];
   const TYPES = ['tarea', 'evento'];
+  const KINDS = ['task', 'project', 'note'];
   const PRIORITY_WEIGHT = { alta: 0, media: 1, baja: 2 };
+  const TOMBSTONE_TTL = 90 * 86400000; // las lápidas se olvidan a los 90 días
 
   const listeners = new Set();
   let state = null; // se carga más abajo, cuando ya existen todas las funciones auxiliares
@@ -31,6 +36,7 @@
   function normalizeTask(t) {
     const type = TYPES.includes(t.type) ? t.type : 'tarea';
     const date = isISO(t.date) ? t.date : null;
+    const createdAt = num(t.createdAt, Date.now());
     return {
       id: typeof t.id === 'string' && t.id ? t.id : uid('t'),
       title: text(t.title, 200).trim() || 'Sin título',
@@ -41,32 +47,38 @@
       projectId: typeof t.projectId === 'string' && t.projectId ? t.projectId : null,
       priority: PRIORITIES.includes(t.priority) ? t.priority : 'media',
       status: type === 'evento' ? 'todo' : STATUSES.includes(t.status) ? t.status : 'todo',
-      createdAt: num(t.createdAt, Date.now()),
+      createdAt,
       completedAt: num(t.completedAt, null),
+      modifiedAt: num(t.modifiedAt, createdAt),
     };
   }
 
   function normalizeProject(p) {
+    const createdAt = num(p.createdAt, Date.now());
     return {
       id: typeof p.id === 'string' && p.id ? p.id : uid('p'),
       name: text(p.name, 80).trim() || 'Proyecto sin nombre',
       description: text(p.description, 400),
       color: typeof p.color === 'string' && COLORS.includes(p.color.toLowerCase()) ? p.color.toLowerCase() : COLORS[0],
-      createdAt: num(p.createdAt, Date.now()),
+      dueDate: isISO(p.dueDate) ? p.dueDate : null,
+      createdAt,
+      modifiedAt: num(p.modifiedAt, createdAt),
     };
   }
 
   function normalizeNote(n) {
+    const updatedAt = num(n.updatedAt, Date.now());
     return {
       id: typeof n.id === 'string' && n.id ? n.id : uid('n'),
       title: text(n.title, 120),
       body: text(n.body, 20000),
       pinned: n.pinned === true,
-      updatedAt: num(n.updatedAt, Date.now()),
+      updatedAt,
+      modifiedAt: num(n.modifiedAt, updatedAt),
     };
   }
 
-  /** Limpia datos de cualquier origen (almacenamiento o archivo importado). */
+  /** Limpia datos de cualquier origen (almacenamiento, archivo o dispositivo vinculado). */
   function normalize(raw) {
     const data = raw && typeof raw === 'object' ? raw : {};
     const unique = (list, fn) => {
@@ -80,26 +92,34 @@
     const ids = new Set(projects.map((p) => p.id));
     const tasks = unique(data.tasks, normalizeTask).map((t) => (t.projectId && !ids.has(t.projectId) ? Object.assign(t, { projectId: null }) : t));
     const notes = unique(data.notes, normalizeNote);
+    const seenTomb = new Set();
+    const deleted = (Array.isArray(data.deleted) ? data.deleted : [])
+      .filter((d) => d && typeof d.id === 'string' && KINDS.includes(d.kind) && typeof d.at === 'number' && isFinite(d.at))
+      .map((d) => ({ id: d.id, kind: d.kind, at: d.at }))
+      .filter((d) => !seenTomb.has(d.id) && seenTomb.add(d.id));
     const profile = data.profile && typeof data.profile === 'object' ? data.profile : {};
     return {
-      version: 1,
+      version: 2,
       profile: { name: text(profile.name, 40).trim(), welcomed: profile.welcomed === true },
       projects,
       tasks,
       notes,
+      deleted,
     };
   }
 
   /* ---------- Carga, guardado y datos de ejemplo ---------- */
+
+  const emptyState = () => normalize({ profile: { name: '', welcomed: false } });
 
   function load() {
     let raw = null;
     try {
       raw = localStorage.getItem(KEY);
     } catch (e) {
-      return seed();
+      return emptyState();
     }
-    if (!raw) return seed();
+    if (!raw) return emptyState();
     try {
       return normalize(JSON.parse(raw));
     } catch (e) {
@@ -109,7 +129,7 @@
       } catch (err) {
         /* nada más que hacer */
       }
-      return seed();
+      return emptyState();
     }
   }
 
@@ -119,44 +139,47 @@
       saveFailed = false;
     } catch (e) {
       if (!saveFailed && Z.ui) {
-        Z.ui.toast('No se pudo guardar en este navegador. Descarga una copia desde Ajustes para no perder tus datos.', { timeout: 8000 });
+        Z.ui.toast('No se pudo guardar en este dispositivo. Descarga una copia desde Ajustes para no perder tus datos.', { timeout: 8000 });
       }
       saveFailed = true;
     }
   }
 
-  function seed() {
+  /** Contenido de ejemplo, con fechas relativas a hoy. Los ids llevan "ej_" para no repetirse. */
+  function sampleData() {
     const now = Date.now();
     const day = (n) => D.toISO(D.addDays(D.today(), n));
-    const web = { id: 'p_web', name: 'Mi sitio personal', description: 'Publicar el portafolio antes de fin de año.', color: COLORS[0], createdAt: now };
-    const casa = { id: 'p_casa', name: 'Casa', description: 'Pendientes del hogar y compras.', color: COLORS[1], createdAt: now };
-    const estudio = { id: 'p_estudio', name: 'Estudio', description: 'Curso de inglés y lecturas del mes.', color: COLORS[3], createdAt: now };
-    const t = (id, title, o) => Object.assign({ id: 't_' + id, title, notes: '', type: 'tarea', date: null, time: '', projectId: null, priority: 'media', status: 'todo', createdAt: now, completedAt: null }, o);
-
-    return normalize({
-      profile: { name: '', welcomed: false },
-      projects: [web, casa, estudio],
+    const p = (id, name, description, color, dueDate) => ({ id: 'ej_p_' + id, name, description, color, dueDate: dueDate || null, createdAt: now, modifiedAt: now });
+    const t = (id, title, o) =>
+      Object.assign({ id: 'ej_t_' + id, title, notes: '', type: 'tarea', date: null, time: '', projectId: null, priority: 'media', status: 'todo', createdAt: now, completedAt: null, modifiedAt: now }, o);
+    const pid = (k) => 'ej_p_' + k;
+    return {
+      projects: [
+        p('web', 'Mi sitio personal', 'Publicar el portafolio antes de fin de año.', COLORS[0], day(9)),
+        p('casa', 'Casa', 'Pendientes del hogar y compras.', COLORS[1]),
+        p('estudio', 'Estudio', 'Curso de inglés y lecturas del mes.', COLORS[3], day(21)),
+      ],
       tasks: [
-        t('1', 'Elegir las tipografías del portafolio', { projectId: 'p_web', date: day(0), status: 'done', completedAt: now }),
-        t('2', 'Escribir la sección «Sobre mí»', { projectId: 'p_web', date: day(0), priority: 'alta', status: 'doing' }),
-        t('3', 'Subir las fotos de los proyectos', { projectId: 'p_web', date: day(2) }),
-        t('4', 'Revisar el sitio en el celular', { projectId: 'p_web', date: day(4), priority: 'baja' }),
-        t('5', 'Revisión del portafolio con Laura', { projectId: 'p_web', type: 'evento', date: day(1), time: '10:00' }),
-        t('6', 'Pagar la factura de internet', { projectId: 'p_casa', date: day(-2), priority: 'alta' }),
-        t('7', 'Comprar los regalos de Navidad', { projectId: 'p_casa', date: day(3), priority: 'alta' }),
-        t('8', 'Llamar al técnico de la lavadora', { projectId: 'p_casa', date: day(0), time: '17:00' }),
-        t('9', 'Lección 12 de inglés', { projectId: 'p_estudio', date: day(1) }),
-        t('10', 'Leer el capítulo 4', { projectId: 'p_estudio', date: day(5), priority: 'baja' }),
-        t('11', 'Clase de inglés', { projectId: 'p_estudio', type: 'evento', date: day(2), time: '19:00' }),
+        t('1', 'Elegir las tipografías del portafolio', { projectId: pid('web'), date: day(0), status: 'done', completedAt: now }),
+        t('2', 'Escribir la sección «Sobre mí»', { projectId: pid('web'), date: day(0), priority: 'alta', status: 'doing' }),
+        t('3', 'Subir las fotos de los proyectos', { projectId: pid('web'), date: day(2) }),
+        t('4', 'Revisar el sitio en el celular', { projectId: pid('web'), date: day(4), priority: 'baja' }),
+        t('5', 'Revisión del portafolio con Laura', { projectId: pid('web'), type: 'evento', date: day(1), time: '10:00' }),
+        t('6', 'Pagar la factura de internet', { projectId: pid('casa'), date: day(-2), priority: 'alta' }),
+        t('7', 'Comprar los regalos de Navidad', { projectId: pid('casa'), date: day(3), priority: 'alta' }),
+        t('8', 'Llamar al técnico de la lavadora', { projectId: pid('casa'), date: day(0), time: '17:00' }),
+        t('9', 'Lección 12 de inglés', { projectId: pid('estudio'), date: day(1) }),
+        t('10', 'Leer el capítulo 4', { projectId: pid('estudio'), date: day(5), priority: 'baja' }),
+        t('11', 'Clase de inglés', { projectId: pid('estudio'), type: 'evento', date: day(2), time: '19:00' }),
         t('12', 'Ordenar el escritorio', { priority: 'baja' }),
         t('13', 'Planear la semana', { date: day(0), time: '08:30', status: 'done', completedAt: now }),
         t('14', 'Hacer copia de seguridad de las fotos', { date: day(7) }),
       ],
       notes: [
-        { id: 'n_1', title: 'Ideas para el portafolio', body: '- Una página de contacto simple\n- Un caso de estudio por proyecto\n- Probar el modo oscuro', pinned: true, updatedAt: now },
-        { id: 'n_2', title: 'Compras de la semana', body: 'Fruta\nPan\nCafé\nPapel de cocina', pinned: false, updatedAt: now - 3600000 },
+        { id: 'ej_n_1', title: 'Ideas para el portafolio', body: '- Una página de contacto simple\n- Un caso de estudio por proyecto\n- Probar el modo oscuro', pinned: true, updatedAt: now, modifiedAt: now },
+        { id: 'ej_n_2', title: 'Compras de la semana', body: 'Fruta\nPan\nCafé\nPapel de cocina', pinned: false, updatedAt: now - 3600000, modifiedAt: now - 3600000 },
       ],
-    });
+    };
   }
 
   state = load();
@@ -180,12 +203,22 @@
 
   const projectOrNull = (id) => (id && state.projects.some((p) => p.id === id) ? id : null);
 
+  function addTombstone(id, kind) {
+    state.deleted = state.deleted.filter((d) => d.id !== id);
+    state.deleted.push({ id, kind, at: Date.now() });
+  }
+
+  const clearTombstone = (id) => {
+    state.deleted = state.deleted.filter((d) => d.id !== id);
+  };
+
   /* Tareas y eventos */
 
   function addTask(data) {
-    const task = normalizeTask(Object.assign({}, data, { id: undefined, createdAt: Date.now(), completedAt: null }));
+    const now = Date.now();
+    const task = normalizeTask(Object.assign({}, data, { id: undefined, createdAt: now, completedAt: null, modifiedAt: now }));
     task.projectId = projectOrNull(task.projectId);
-    if (task.status === 'done') task.completedAt = Date.now();
+    if (task.status === 'done') task.completedAt = now;
     state.tasks.push(task);
     commit();
     return task;
@@ -197,7 +230,8 @@
     const prev = state.tasks[i];
     const next = normalizeTask(Object.assign({}, prev, patch, { id: prev.id, createdAt: prev.createdAt }));
     next.projectId = projectOrNull(next.projectId);
-    if (prev.status !== 'done' && next.status === 'done') next.completedAt = Date.now();
+    next.modifiedAt = Date.now();
+    if (prev.status !== 'done' && next.status === 'done') next.completedAt = next.modifiedAt;
     if (prev.status === 'done' && next.status !== 'done') next.completedAt = null;
     state.tasks[i] = next;
     commit(opts);
@@ -213,13 +247,15 @@
     const i = state.tasks.findIndex((t) => t.id === id);
     if (i < 0) return null;
     const removed = state.tasks.splice(i, 1)[0];
+    addTombstone(id, 'task');
     commit();
     return removed;
   }
 
   function restoreTask(task) {
     if (task && !getTask(task.id)) {
-      state.tasks.push(normalizeTask(task));
+      clearTombstone(task.id);
+      state.tasks.push(Object.assign(normalizeTask(task), { modifiedAt: Date.now() }));
       commit();
     }
   }
@@ -229,7 +265,8 @@
   /* Proyectos */
 
   function addProject(data) {
-    const project = normalizeProject(Object.assign({}, data, { id: undefined, createdAt: Date.now() }));
+    const now = Date.now();
+    const project = normalizeProject(Object.assign({}, data, { id: undefined, createdAt: now, modifiedAt: now }));
     state.projects.push(project);
     commit();
     return project;
@@ -238,7 +275,7 @@
   function updateProject(id, patch) {
     const i = state.projects.findIndex((p) => p.id === id);
     if (i < 0) return null;
-    state.projects[i] = normalizeProject(Object.assign({}, state.projects[i], patch, { id }));
+    state.projects[i] = Object.assign(normalizeProject(Object.assign({}, state.projects[i], patch, { id })), { modifiedAt: Date.now() });
     commit();
     return state.projects[i];
   }
@@ -248,23 +285,31 @@
     const i = state.projects.findIndex((p) => p.id === id);
     if (i < 0) return null;
     const project = state.projects.splice(i, 1)[0];
+    const now = Date.now();
     const affected = [];
     state.tasks.forEach((t) => {
       if (t.projectId === id) {
         t.projectId = null;
+        t.modifiedAt = now;
         affected.push(t.id);
       }
     });
+    addTombstone(id, 'project');
     commit();
     return { project, affected };
   }
 
   function restoreProject(snapshot) {
     if (!snapshot || getProject(snapshot.project.id)) return;
-    state.projects.push(normalizeProject(snapshot.project));
+    const now = Date.now();
+    clearTombstone(snapshot.project.id);
+    state.projects.push(Object.assign(normalizeProject(snapshot.project), { modifiedAt: now }));
     snapshot.affected.forEach((tid) => {
       const t = getTask(tid);
-      if (t) t.projectId = snapshot.project.id;
+      if (t) {
+        t.projectId = snapshot.project.id;
+        t.modifiedAt = now;
+      }
     });
     commit();
   }
@@ -280,10 +325,17 @@
     };
   }
 
+  /** Un proyecto está completo cuando tiene tareas y todas están hechas. */
+  function projectComplete(id) {
+    const s = projectStats(id);
+    return s.total > 0 && s.done === s.total;
+  }
+
   /* Notas */
 
   function addNote(data) {
-    const note = normalizeNote(Object.assign({ title: '', body: '' }, data, { id: undefined, updatedAt: Date.now() }));
+    const now = Date.now();
+    const note = normalizeNote(Object.assign({ title: '', body: '' }, data, { id: undefined, updatedAt: now, modifiedAt: now }));
     state.notes.push(note);
     commit();
     return note;
@@ -292,8 +344,9 @@
   function updateNote(id, patch, opts) {
     const i = state.notes.findIndex((n) => n.id === id);
     if (i < 0) return null;
+    const now = Date.now();
     const touchesContent = 'title' in patch || 'body' in patch;
-    state.notes[i] = normalizeNote(Object.assign({}, state.notes[i], patch, { id, updatedAt: touchesContent ? Date.now() : state.notes[i].updatedAt }));
+    state.notes[i] = normalizeNote(Object.assign({}, state.notes[i], patch, { id, updatedAt: touchesContent ? now : state.notes[i].updatedAt, modifiedAt: now }));
     commit(opts);
     return state.notes[i];
   }
@@ -302,21 +355,22 @@
     const i = state.notes.findIndex((n) => n.id === id);
     if (i < 0) return null;
     const removed = state.notes.splice(i, 1)[0];
+    addTombstone(id, 'note');
     commit();
     return removed;
   }
 
   function restoreNote(note) {
     if (note && !getNote(note.id)) {
-      state.notes.push(normalizeNote(note));
+      clearTombstone(note.id);
+      state.notes.push(Object.assign(normalizeNote(note), { modifiedAt: Date.now() }));
       commit();
     }
   }
 
   const getNote = (id) => state.notes.find((n) => n.id === id) || null;
 
-  const sortedNotes = () =>
-    state.notes.slice().sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
+  const sortedNotes = () => state.notes.slice().sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
 
   /* ---------- Consultas ---------- */
 
@@ -359,6 +413,17 @@
     return map;
   }
 
+  /** Mapa fecha → proyectos que vencen ese día. */
+  function deadlinesByDate() {
+    const map = new Map();
+    state.projects.forEach((p) => {
+      if (!p.dueDate) return;
+      if (!map.has(p.dueDate)) map.set(p.dueDate, []);
+      map.get(p.dueDate).push(p);
+    });
+    return map;
+  }
+
   function overdue() {
     const today = D.todayISO();
     return state.tasks.filter((t) => t.type === 'tarea' && t.status !== 'done' && t.date && t.date < today).sort(compareTasks);
@@ -368,11 +433,14 @@
 
   function setProfile(patch) {
     state.profile = Object.assign({}, state.profile, patch);
-    state.profile.name = text(state.profile.name, 40).trim() === '' ? '' : text(state.profile.name, 40);
+    state.profile.name = text(state.profile.name, 40).trim();
     commit();
   }
 
   const exportJSON = () => JSON.stringify(state, null, 2);
+
+  /** Lo que se envía a otro dispositivo vinculado. */
+  const snapshot = () => JSON.parse(JSON.stringify(state));
 
   function importJSON(raw) {
     let data;
@@ -394,6 +462,74 @@
     commit();
   }
 
+  /** Añade el contenido de ejemplo sin tocar lo que ya existe. */
+  function loadSample() {
+    const sample = sampleData();
+    sample.projects.forEach((p) => !getProject(p.id) && state.projects.push(normalizeProject(p)));
+    sample.tasks.forEach((t) => !getTask(t.id) && state.tasks.push(normalizeTask(t)));
+    sample.notes.forEach((n) => !getNote(n.id) && state.notes.push(normalizeNote(n)));
+    commit();
+  }
+
+  /**
+   * Combina los datos de otro dispositivo con los de este.
+   * Gana la versión modificada más recientemente; lo borrado después de su
+   * última modificación se mantiene borrado. Devuelve un resumen por tipo.
+   */
+  function mergeRemote(raw) {
+    const remote = normalize(raw);
+    const before = {};
+    const collections = ['tasks', 'projects', 'notes'];
+    collections.forEach((c) => (before[c] = new Map(state[c].map((x) => [x.id, x.modifiedAt]))));
+
+    const tombs = new Map();
+    state.deleted.concat(remote.deleted).forEach((d) => {
+      const known = tombs.get(d.id);
+      if (!known || known.at < d.at) tombs.set(d.id, d);
+    });
+
+    collections.forEach((c) => {
+      const merged = new Map(state[c].map((x) => [x.id, x]));
+      remote[c].forEach((r) => {
+        const l = merged.get(r.id);
+        if (!l || r.modifiedAt > l.modifiedAt) merged.set(r.id, r);
+      });
+      merged.forEach((item, id) => {
+        const t = tombs.get(id);
+        if (t && t.at >= item.modifiedAt) merged.delete(id);
+      });
+      state[c] = Array.from(merged.values());
+    });
+
+    // Una lápida solo se conserva si nada la ha superado y no ha caducado
+    const alive = new Set([].concat(...collections.map((c) => state[c].map((x) => x.id))));
+    const limit = Date.now() - TOMBSTONE_TTL;
+    state.deleted = Array.from(tombs.values()).filter((d) => !alive.has(d.id) && d.at > limit);
+
+    const projectIds = new Set(state.projects.map((p) => p.id));
+    state.tasks.forEach((t) => {
+      if (t.projectId && !projectIds.has(t.projectId)) t.projectId = null;
+    });
+
+    if (!state.profile.name && remote.profile.name) state.profile.name = remote.profile.name;
+    state.profile.welcomed = state.profile.welcomed || remote.profile.welcomed;
+
+    const summary = { added: 0, updated: 0, removed: 0 };
+    collections.forEach((c) => {
+      const after = new Map(state[c].map((x) => [x.id, x.modifiedAt]));
+      after.forEach((mod, id) => {
+        if (!before[c].has(id)) summary.added++;
+        else if (before[c].get(id) !== mod) summary.updated++;
+      });
+      before[c].forEach((mod, id) => {
+        if (!after.has(id)) summary.removed++;
+      });
+    });
+
+    commit();
+    return summary;
+  }
+
   Z.store = {
     get: () => state,
     subscribe(fn) {
@@ -401,9 +537,9 @@
       return () => listeners.delete(fn);
     },
     getTask, addTask, updateTask, toggleDone, removeTask, restoreTask,
-    getProject, addProject, updateProject, removeProject, restoreProject, projectStats,
+    getProject, addProject, updateProject, removeProject, restoreProject, projectStats, projectComplete,
     getNote, addNote, updateNote, removeNote, restoreNote, sortedNotes,
-    compareTasks, itemsOnDate, groupByDate, overdue,
-    setProfile, exportJSON, importJSON, clearAll,
+    compareTasks, itemsOnDate, groupByDate, deadlinesByDate, overdue,
+    setProfile, exportJSON, importJSON, clearAll, loadSample, snapshot, mergeRemote,
   };
 })();
