@@ -35,7 +35,7 @@
         null,
         h('h2', { id: 'wl-title' }, 'Bienvenido a Zeus'),
         h('p', null, 'Zeus es una herramienta poderosa y versátil para gestionar tus proyectos y tareas de manera eficiente.'),
-        h('p', null, 'Todo lo que escribas se queda en este dispositivo: no hay cuentas ni servidores.'),
+        h('p', null, 'Todo lo que escribas se queda en este navegador: no hay cuentas ni servidores. Por eso conviene hacer copias de seguridad.'),
         h(
           'button',
           {
@@ -47,7 +47,8 @@
             },
           },
           'Cargar datos de ejemplo'
-        )
+        ),
+        h('button', { class: 'btn btn--ghost welcome__sample', type: 'button', id: 'wl-guide', onclick: () => Z.guide.open() }, 'Leer la guía de uso')
       ),
       h(
         'form',
@@ -60,6 +61,28 @@
         },
         h('label', { for: 'wl-name' }, '¿Cómo te llamas?'),
         h('div', { class: 'welcome__row' }, name, h('button', { class: 'btn btn--primary', type: 'submit' }, 'Empezar'))
+      )
+    );
+  }
+
+  /** Recordatorio discreto cuando pasa demasiado tiempo sin descargar una copia. */
+  function backupNotice() {
+    const st = Z.backup.status();
+    if (!st.needsBackup || st.snoozed) return null;
+    const text =
+      st.lastAt === null
+        ? 'Aún no has descargado ninguna copia de seguridad. Tus datos solo están en este navegador y pueden borrarse.'
+        : 'Hace ' + st.days + ' días que no descargas una copia de seguridad. Tus datos solo están en este navegador y pueden borrarse.';
+    return h(
+      'section',
+      { class: 'notice', id: 'backup-notice', 'aria-label': 'Copia de seguridad' },
+      h('span', { class: 'notice__mark', 'aria-hidden': 'true' }, icon('alert')),
+      h('p', { class: 'notice__text' }, text),
+      h(
+        'div',
+        { class: 'notice__actions' },
+        h('button', { class: 'btn btn--primary btn--sm', type: 'button', id: 'notice-download', onclick: () => Z.backup.download() }, icon('download'), 'Descargar copia'),
+        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'notice-later', onclick: () => Z.backup.snooze() }, 'Recordármelo luego')
       )
     );
   }
@@ -202,7 +225,7 @@
         { class: 'page-head' },
         h('div', null, h('h1', null, D.greeting() + (name ? ', ' + name : '') + '.'), h('p', { class: 'page-head__lead' }, summary(items, overdue.length)))
       ),
-      s.profile.welcomed ? null : welcome(),
+      s.profile.welcomed ? backupNotice() : welcome(),
       h(
         'div',
         { class: 'dash' },

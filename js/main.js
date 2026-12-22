@@ -98,6 +98,7 @@
   renderThemeButton();
   wire();
   wireInstall();
+  Z.assistant.mount();
 
   const pendingCode = takeLinkCode();
   window.addEventListener('hashchange', () => openLink(takeLinkCode()));
@@ -115,6 +116,7 @@
   Z.pwa.register();
   Z.reminders.start();
   document.addEventListener('zeus:reminders', () => Z.router.refresh());
+  document.addEventListener('zeus:backup', () => Z.router.refresh());
 
   if (pendingCode) setTimeout(() => openLink(pendingCode), 200);
 })();

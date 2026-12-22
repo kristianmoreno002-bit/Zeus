@@ -63,6 +63,14 @@
   const plural = (n, one, many) => (n === 1 ? one : many);
   const capitalize = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
+  /** Texto con **negritas** convertido en nodos (nunca se interpreta HTML). */
+  function rich(text) {
+    return String(text)
+      .split('**')
+      .map((part, i) => (i % 2 ? h('strong', null, part) : part))
+      .filter((part) => part !== '');
+  }
+
   /** Minúsculas y sin tildes, para buscar sin importar la ortografía. */
   const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -156,5 +164,5 @@
     timer = setTimeout(close, opts.timeout || (opts.action ? 7000 : 3500));
   }
 
-  Z.ui = { h, icon, $, $$, plural, capitalize, fold, modal, confirm: confirmDialog, toast };
+  Z.ui = { h, icon, $, $$, plural, capitalize, fold, rich, modal, confirm: confirmDialog, toast };
 })();

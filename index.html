@@ -1,9 +1,16 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Zeus</title>
-  <meta name="claude:search" content="Espacio personal para organizar proyectos, tareas y notas, con calendario, fechas límite de proyectos, avisos de vencimiento y vinculación entre dispositivos. Los datos se guardan en el propio dispositivo.">
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Zeus</title>
   <meta name="description" content="Zeus es una herramienta poderosa y versátil para gestionar tus proyectos y tareas de manera eficiente.">
   <meta name="color-scheme" content="light dark">
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <!-- Icono de la pestaña: .ico para cualquier navegador, SVG nítido donde se admite, PNG de respaldo -->
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="assets/favicon-16.png" type="image/png" sizes="16x16">
 
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#111735">
@@ -28,8 +35,9 @@
 
   <!-- Aplica el tema antes de pintar para evitar el parpadeo -->
   <script src="js/boot-theme.js"></script>
-
-<a class="skip-link" href="#main">Saltar al contenido</a>
+</head>
+<body>
+  <a class="skip-link" href="#main">Saltar al contenido</a>
 
   <!-- Iconos: se usan con <use href="#i-nombre"> desde js/ui.js -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -53,6 +61,10 @@
       <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M2.5 4H8a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2.5V4zM21.5 4H16a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h6.5V4z"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 2.8 19.5h18.4L12 3.5zM12 10v4.5M12 17.2v.1"/></symbol>
       <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/></symbol>
       <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
       <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 20.5v-17M6 4.5h11l-2 4 2 4H6"/></symbol>
@@ -114,17 +126,21 @@
   <script defer src="js/dates.js"></script>
   <script defer src="js/ui.js"></script>
   <script defer src="js/store.js"></script>
+  <script defer src="js/backup.js"></script>
   <script defer src="js/reminders-core.js"></script>
   <script defer src="js/reminders.js"></script>
   <script defer src="js/pwa.js"></script>
   <script defer src="js/components.js"></script>
   <script defer src="js/task-dialog.js"></script>
   <script defer src="js/project-dialog.js"></script>
+  <script defer src="js/guide.js"></script>
   <script defer src="js/settings.js"></script>
   <script defer src="js/palette.js"></script>
   <script defer src="js/qr.js"></script>
   <script defer src="js/sync.js"></script>
   <script defer src="js/sync-panel.js"></script>
+  <script defer src="js/assistant-core.js"></script>
+  <script defer src="js/assistant.js"></script>
   <script defer src="js/views/dashboard.js"></script>
   <script defer src="js/views/calendar.js"></script>
   <script defer src="js/views/tasks.js"></script>
@@ -132,7 +148,5 @@
   <script defer src="js/views/notes.js"></script>
   <script defer src="js/router.js"></script>
   <script defer src="js/main.js"></script>
-
-
-
-</body></html>
+</body>
+</html>

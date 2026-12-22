@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Zeus · ajustes: nombre, tema, instalación, vinculación, avisos y datos
+   Zeus · ajustes: nombre, tema, guía, instalación, vinculación, avisos y datos
    ========================================================================== */
 (function () {
   'use strict';
@@ -9,15 +9,6 @@
   const store = Z.store;
 
   const DAY_CHOICES = [3, 5, 7, 10, 14, 21, 30];
-
-  function download(filename, content) {
-    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
-    const a = h('a', { href: url, download: filename });
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
 
   /* ---------- Instalar como aplicación ---------- */
 
@@ -38,23 +29,48 @@
       if (hint) hint.scrollIntoView({ block: 'nearest' });
     }
 
+    function statusList() {
+      return h(
+        'ul',
+        { class: 'diag-list', 'aria-label': 'Estado de Zeus en este dispositivo' },
+        ...Z.pwa.diagnostics().map((row) =>
+          h(
+            'li',
+            { 'data-diag': row.id },
+            h('span', { class: 'diag-list__label' }, row.label),
+            h('span', { class: 'status' + (row.ok === true ? ' is-on' : row.ok === false ? ' is-warn' : '') }, row.text)
+          )
+        )
+      );
+    }
+
     function paint() {
+      // Si la persona abrió la ayuda, un repintado (p. ej. al terminar de preparar el modo sin conexión) no la cierra
+      const previous = box.querySelector('#st-install-help');
+      const helpOpen = attention || (previous ? previous.open : false);
       const parts = [h('h3', null, 'Instalar la aplicación')];
       if (Z.pwa.isStandalone()) {
-        parts.push(h('p', { class: 'status is-on' }, 'Zeus está instalado en este dispositivo'));
+        parts.push(h('p', { class: 'status is-on' }, 'Zeus está instalado en este dispositivo'), statusList());
       } else {
-        const secure = /^https?:$/.test(location.protocol);
-        const hint = secure
-          ? Z.pwa.installHint()
-          : 'Para instalar Zeus abre su dirección web (https) en Chrome o Edge. Desde un archivo local el navegador no lo permite.';
         parts.push(
           h('p', { class: 'modal__text' }, 'Descarga Zeus como aplicación para el computador o para Android: se abre en su propia ventana, tiene su icono y funciona sin internet.'),
           h(
             'div',
             { class: 'settings-row' },
             h('button', { class: 'btn btn--primary', type: 'button', id: 'st-install-btn', onclick: install }, icon('download'), 'Instalar aplicación')
+          )
+        );
+        if (!Z.pwa.canInstall()) {
+          parts.push(h('p', { class: 'settings-note' + (attention ? ' is-attention' : ''), id: 'st-install-hint', role: 'status' }, Z.pwa.installHint()));
+        }
+        parts.push(
+          h(
+            'details',
+            { class: 'help-details', id: 'st-install-help', open: helpOpen },
+            h('summary', null, '¿No te aparece la opción de instalar?'),
+            h('ul', { class: 'help-details__list' }, ...Z.pwa.installTroubleshooting().map((line) => h('li', null, line)))
           ),
-          Z.pwa.canInstall() ? null : h('p', { class: 'settings-note' + (attention ? ' is-attention' : ''), id: 'st-install-hint', role: 'status' }, hint)
+          statusList()
         );
       }
       box.replaceChildren(...parts);
@@ -228,6 +244,7 @@
           if (!ok) return;
           try {
             store.importJSON(raw);
+            Z.backup.mark(); // lo que hay ahora es exactamente lo que dice el archivo
             Z.ui.toast('Copia restaurada');
           } catch (err) {
             Z.ui.toast(err.message);
@@ -280,16 +297,26 @@
     }
     paintProtection();
 
-    return h(
+    const backupLine = h('p', { class: 'status', id: 'st-data-backup', role: 'status' });
+    function paintBackup() {
+      const st = Z.backup.status();
+      backupLine.className = 'status' + (st.needsBackup ? ' is-warn' : st.level === 'ok' ? ' is-on' : '');
+      backupLine.textContent = Z.backup.describe(st);
+    }
+    paintBackup();
+    document.addEventListener('zeus:backup', paintBackup);
+
+    const node = h(
       'div',
       { class: 'settings-block' },
       h('h3', null, 'Tus datos'),
-      h('p', { class: 'modal__text' }, 'Todo se guarda solo en este dispositivo: no hay cuentas ni servidores. Descarga un respaldo cuando quieras, o pasa tus datos a otro dispositivo en «Vincular dispositivos».'),
+      h('p', { class: 'modal__text' }, 'Todo se guarda solo en este navegador: no hay cuentas ni servidores, así que una copia de seguridad es tu única red de protección. Descárgala cada semana y guárdala fuera del navegador.'),
       protection,
+      backupLine,
       h(
         'div',
         { class: 'settings-row' },
-        h('button', { class: 'btn btn--subtle', type: 'button', onclick: () => download('zeus-copia-' + Z.dates.todayISO() + '.json', store.exportJSON()) }, icon('download'), 'Descargar copia'),
+        h('button', { class: 'btn btn--subtle', type: 'button', id: 'st-download', onclick: () => Z.backup.download() }, icon('download'), 'Descargar copia'),
         h('button', { class: 'btn btn--subtle', type: 'button', onclick: () => fileInput.click() }, icon('upload'), 'Restaurar copia')
       ),
       h(
@@ -311,6 +338,7 @@
       ),
       fileInput
     );
+    return { node, paint: paintBackup, destroy: () => document.removeEventListener('zeus:backup', paintBackup) };
   }
 
   /* ---------- Diálogo ---------- */
@@ -341,8 +369,17 @@
       )
     );
 
+    const guide = Z.guide.block();
     const install = installBlock();
     const link = linkBlock(opts);
+    const data = dataBlock();
+    // El estado de la copia depende de la fecha de la última y de si hay datos: se actualiza con ambos
+    const onBackup = () => {
+      guide.paint();
+      data.paint();
+    };
+    document.addEventListener('zeus:backup', onBackup);
+    const stopStore = store.subscribe(onBackup);
     const reminders = remindersBlock();
     const onPwa = () => install.paint();
     const onReminders = () => reminders.paint();
@@ -356,10 +393,11 @@
         h('div', { class: 'modal__head' }, h('h2', null, 'Ajustes'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Cerrar', onclick: () => dlg.close() }, icon('x'))),
         h('div', { class: 'field' }, h('label', { class: 'field__label', for: 'st-name' }, 'Tu nombre'), name),
         h('div', { class: 'field' }, h('span', { class: 'field__label', id: 'st-theme-label' }, 'Tema'), h('div', { class: 'segmented', role: 'radiogroup', 'aria-labelledby': 'st-theme-label' }, themes)),
+        guide.node,
         install.node,
         link.node,
         reminders.node,
-        dataBlock(),
+        data.node,
         h(
           'div',
           { class: 'settings-block' },
@@ -371,6 +409,9 @@
         label: 'Ajustes',
         onClose: () => {
           link.destroy();
+          data.destroy();
+          stopStore();
+          document.removeEventListener('zeus:backup', onBackup);
           if (current === dlg) current = null;
           document.removeEventListener('zeus:pwa', onPwa);
           document.removeEventListener('zeus:reminders', onReminders);
@@ -386,6 +427,11 @@
         target.scrollIntoView({ block: 'start' });
         if (target.focus) target.focus({ preventScroll: true });
       }
+    }
+
+    if (opts.focus === 'guide') {
+      const target = dlg.querySelector('#st-guide');
+      if (target) target.scrollIntoView({ block: 'start' });
     }
 
     if (opts.focus === 'reminders') {
