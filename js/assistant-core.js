@@ -358,7 +358,7 @@
 
   function help() {
     return msg(
-      'Soy el asistente de Zeus. No uso internet ni inteligencia artificial: respondo con reglas sobre las tareas, proyectos y notas de este dispositivo. Puedes preguntarme, por ejemplo:\n• qué tienes pendiente, hoy, mañana o esta semana\n• qué es lo más urgente o está atrasado\n• qué vence pronto, tus proyectos y tu avance\n• tus notas: «mis notas», «notas fijadas», «notas de esta semana»\n• cómo están tus copias de seguridad y tus avisos\n• buscar algo por su nombre o contenido («busca factura», «busca en mis notas portafolio»)\nPor ahora solo consulto: para crear o cambiar cosas usa los botones de la app.',
+      'Soy el asistente de Zeus. No uso internet ni inteligencia artificial: respondo con reglas sobre las tareas, proyectos y notas de este dispositivo. Puedes preguntarme, por ejemplo:\n• qué tienes pendiente, hoy, mañana o esta semana\n• qué es lo más urgente o está atrasado\n• qué vence pronto, tus proyectos y tu avance\n• tus notas: «mis notas», «notas fijadas», «notas de esta semana», «notas de trabajo» (por categoría)\n• cómo están tus copias de seguridad y tus avisos\n• buscar algo por su nombre o contenido («busca factura», «busca en mis notas portafolio»)\nPor ahora solo consulto: para crear o cambiar cosas usa los botones de la app.',
       { chips: DEFAULT_CHIPS }
     );
   }
@@ -374,13 +374,22 @@
     return line.length > 70 ? line.slice(0, 67).trimEnd() + '…' : line;
   }
 
+  const noteCategory = (n) => (n.categoryId ? Z.store.getCategory(n.categoryId) : null);
+  // Lo que se busca en una nota: título, contenido y nombre de su categoría («notas de trabajo»)
+  const noteText = (n) => {
+    const cat = noteCategory(n);
+    return n.title + ' ' + n.body + ' ' + (cat ? cat.name : '');
+  };
+
   function noteItem(n, words) {
     const parts = [];
     if (n.pinned) parts.push('Fijada');
+    const cat = noteCategory(n);
+    if (cat) parts.push(cat.name);
     parts.push(D.stamp(n.updatedAt));
     const ex = excerpt(n.body, words);
     if (ex) parts.push(ex);
-    return { kind: 'note', id: n.id, title: n.title || 'Nota sin título', meta: parts.join(' · '), tone: '', color: '' };
+    return { kind: 'note', id: n.id, title: n.title || 'Nota sin título', meta: parts.join(' · '), tone: '', color: Z.store.noteColor(n) || '' };
   }
 
   // Palabras que acompañan a «notas» en la pregunta pero no son lo que se busca
@@ -401,7 +410,7 @@
     let list = all;
     if (onlyPinned) list = list.filter((n) => n.pinned);
     if (since !== null) list = list.filter((n) => n.updatedAt >= since);
-    if (words.length) list = list.filter((n) => words.every((w) => fold(n.title + ' ' + n.body).includes(w)));
+    if (words.length) list = list.filter((n) => words.every((w) => fold(noteText(n)).includes(w)));
 
     const filtered = onlyPinned || since !== null || words.length > 0;
     const chips = filtered ? [CHIPS.notes, openNotesChip, CHIPS.summary] : [openNotesChip, CHIPS.summary, CHIPS.urgent];
@@ -449,7 +458,7 @@
     const found = [];
     c.state.tasks.filter((t) => hit(t.title + ' ' + t.notes)).sort(Z.store.compareTasks).forEach((t) => found.push(taskItem(t, c)));
     c.state.projects.filter((p) => hit(p.name + ' ' + p.description)).forEach((p) => found.push(projectItem(p, c)));
-    c.state.notes.filter((n) => hit(n.title + ' ' + n.body)).forEach((n) => found.push(noteItem(n, words)));
+    c.state.notes.filter((n) => hit(noteText(n))).forEach((n) => found.push(noteItem(n, words)));
     if (!found.length) return explicit ? msg('No encontré nada con «' + words.join(' ') + '». Prueba con otra palabra.', { chips: [CHIPS.summary, CHIPS.help] }) : null;
     return msg('Encontré **' + count(found.length, 'resultado', 'resultados') + '** para «' + words.join(' ') + '»:', { items: found.slice(0, MAX_ITEMS + 2), chips: [CHIPS.summary, CHIPS.urgent] });
   }

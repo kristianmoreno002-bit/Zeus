@@ -3,8 +3,8 @@
    Un único estado en memoria que se guarda en localStorage tras cada cambio.
    Las vistas se suscriben con subscribe() y se vuelven a pintar solas.
 
-   Para poder combinar los datos de dos dispositivos, cada tarea, proyecto y
-   nota lleva `modifiedAt`, y lo que se borra deja una "lápida" en `deleted`.
+   Para poder combinar los datos de dos dispositivos, cada tarea, proyecto,
+   nota y categoría lleva `modifiedAt`, y lo que se borra deja una "lápida" en `deleted`.
    ========================================================================== */
 (function () {
   'use strict';
@@ -17,9 +17,10 @@
   const PRIORITIES = ['alta', 'media', 'baja'];
   const STATUSES = ['todo', 'doing', 'done'];
   const TYPES = ['tarea', 'evento'];
-  const KINDS = ['task', 'project', 'note'];
+  const KINDS = ['task', 'project', 'note', 'category'];
   const PRIORITY_WEIGHT = { alta: 0, media: 1, baja: 2 };
   const TOMBSTONE_TTL = 90 * 86400000; // las lápidas se olvidan a los 90 días
+  const MAX_CATEGORY_NAME = 30;
 
   const listeners = new Set();
   let state = null; // se carga más abajo, cuando ya existen todas las funciones auxiliares
@@ -66,6 +67,9 @@
     };
   }
 
+  /** Solo se aceptan colores de la paleta: el valor acaba en estilos y no debe poder traer otra cosa. */
+  const paletteColor = (v) => (typeof v === 'string' && COLORS.includes(v.toLowerCase()) ? v.toLowerCase() : null);
+
   function normalizeNote(n) {
     const updatedAt = num(n.updatedAt, Date.now());
     return {
@@ -73,10 +77,25 @@
       title: text(n.title, 120),
       body: text(n.body, 20000),
       pinned: n.pinned === true,
+      // Que la categoría exista se comprueba en normalize() y al guardar; aquí solo la forma
+      categoryId: typeof n.categoryId === 'string' && n.categoryId ? n.categoryId : null,
+      color: paletteColor(n.color), // color propio de la nota; si no tiene, usa el de su categoría
       updatedAt,
       modifiedAt: num(n.modifiedAt, updatedAt),
     };
   }
+
+  function normalizeCategory(c) {
+    return {
+      id: typeof c.id === 'string' && c.id ? c.id : uid('c'),
+      name: text(c.name, MAX_CATEGORY_NAME).trim() || 'Categoría',
+      color: paletteColor(c.color) || COLORS[0],
+      modifiedAt: num(c.modifiedAt, 0),
+    };
+  }
+
+  /** Las de fábrica llevan modifiedAt 0: cualquier cambio o borrado real las supera al combinar datos. */
+  const defaultCategories = () => Z.config.defaultCategories.map((c) => normalizeCategory(Object.assign({}, c, { modifiedAt: 0 })));
 
   /** Limpia datos de cualquier origen (almacenamiento, archivo o dispositivo vinculado). */
   function normalize(raw) {
@@ -91,7 +110,11 @@
     const projects = unique(data.projects, normalizeProject);
     const ids = new Set(projects.map((p) => p.id));
     const tasks = unique(data.tasks, normalizeTask).map((t) => (t.projectId && !ids.has(t.projectId) ? Object.assign(t, { projectId: null }) : t));
-    const notes = unique(data.notes, normalizeNote);
+    // Los datos de antes de las categorías (o una copia vieja) no traen la lista: empiezan con las de fábrica.
+    // Una lista vacía sí cuenta: la persona las borró y no deben volver.
+    const categories = Array.isArray(data.categories) ? unique(data.categories, normalizeCategory) : defaultCategories();
+    const categoryIds = new Set(categories.map((c) => c.id));
+    const notes = unique(data.notes, normalizeNote).map((n) => (n.categoryId && !categoryIds.has(n.categoryId) ? Object.assign(n, { categoryId: null }) : n));
     const seenTomb = new Set();
     const deleted = (Array.isArray(data.deleted) ? data.deleted : [])
       .filter((d) => d && typeof d.id === 'string' && KINDS.includes(d.kind) && typeof d.at === 'number' && isFinite(d.at))
@@ -99,11 +122,12 @@
       .filter((d) => !seenTomb.has(d.id) && seenTomb.add(d.id));
     const profile = data.profile && typeof data.profile === 'object' ? data.profile : {};
     return {
-      version: 2,
+      version: 3,
       profile: { name: text(profile.name, 40).trim(), welcomed: profile.welcomed === true },
       projects,
       tasks,
       notes,
+      categories,
       deleted,
     };
   }
@@ -176,8 +200,8 @@
         t('14', 'Hacer copia de seguridad de las fotos', { date: day(7) }),
       ],
       notes: [
-        { id: 'ej_n_1', title: 'Ideas para el portafolio', body: '- Una página de contacto simple\n- Un caso de estudio por proyecto\n- Probar el modo oscuro', pinned: true, updatedAt: now, modifiedAt: now },
-        { id: 'ej_n_2', title: 'Compras de la semana', body: 'Fruta\nPan\nCafé\nPapel de cocina', pinned: false, updatedAt: now - 3600000, modifiedAt: now - 3600000 },
+        { id: 'ej_n_1', title: 'Ideas para el portafolio', body: '- Una página de contacto simple\n- Un caso de estudio por proyecto\n- Probar el modo oscuro', pinned: true, categoryId: 'cat_ideas', updatedAt: now, modifiedAt: now },
+        { id: 'ej_n_2', title: 'Compras de la semana', body: 'Fruta\nPan\nCafé\nPapel de cocina', pinned: false, categoryId: 'cat_casa', updatedAt: now - 3600000, modifiedAt: now - 3600000 },
       ],
     };
   }
@@ -202,6 +226,7 @@
   }
 
   const projectOrNull = (id) => (id && state.projects.some((p) => p.id === id) ? id : null);
+  const categoryOrNull = (id) => (id && state.categories.some((c) => c.id === id) ? id : null);
 
   function addTombstone(id, kind) {
     state.deleted = state.deleted.filter((d) => d.id !== id);
@@ -336,6 +361,7 @@
   function addNote(data) {
     const now = Date.now();
     const note = normalizeNote(Object.assign({ title: '', body: '' }, data, { id: undefined, updatedAt: now, modifiedAt: now }));
+    note.categoryId = categoryOrNull(note.categoryId);
     state.notes.push(note);
     commit();
     return note;
@@ -346,7 +372,9 @@
     if (i < 0) return null;
     const now = Date.now();
     const touchesContent = 'title' in patch || 'body' in patch;
-    state.notes[i] = normalizeNote(Object.assign({}, state.notes[i], patch, { id, updatedAt: touchesContent ? now : state.notes[i].updatedAt, modifiedAt: now }));
+    const next = normalizeNote(Object.assign({}, state.notes[i], patch, { id, updatedAt: touchesContent ? now : state.notes[i].updatedAt, modifiedAt: now }));
+    next.categoryId = categoryOrNull(next.categoryId);
+    state.notes[i] = next;
     commit(opts);
     return state.notes[i];
   }
@@ -363,7 +391,9 @@
   function restoreNote(note) {
     if (note && !getNote(note.id)) {
       clearTombstone(note.id);
-      state.notes.push(Object.assign(normalizeNote(note), { modifiedAt: Date.now() }));
+      const restored = Object.assign(normalizeNote(note), { modifiedAt: Date.now() });
+      restored.categoryId = categoryOrNull(restored.categoryId);
+      state.notes.push(restored);
       commit();
     }
   }
@@ -371,6 +401,67 @@
   const getNote = (id) => state.notes.find((n) => n.id === id) || null;
 
   const sortedNotes = () => state.notes.slice().sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
+
+  /* Categorías de notas */
+
+  const getCategory = (id) => state.categories.find((c) => c.id === id) || null;
+
+  /** Color con el que se pinta una nota: el suyo, si lo eligió, o el de su categoría. */
+  function noteColor(note) {
+    if (!note) return null;
+    if (note.color) return note.color;
+    const c = note.categoryId ? getCategory(note.categoryId) : null;
+    return c ? c.color : null;
+  }
+
+  function addCategory(data) {
+    const category = normalizeCategory(Object.assign({}, data, { id: undefined, modifiedAt: Date.now() }));
+    state.categories.push(category);
+    commit();
+    return category;
+  }
+
+  function updateCategory(id, patch) {
+    const i = state.categories.findIndex((c) => c.id === id);
+    if (i < 0) return null;
+    state.categories[i] = normalizeCategory(Object.assign({}, state.categories[i], patch, { id, modifiedAt: Date.now() }));
+    commit();
+    return state.categories[i];
+  }
+
+  /** Quita la categoría y deja sus notas sin categoría (conservan su color propio). Devuelve lo necesario para deshacer. */
+  function removeCategory(id) {
+    const i = state.categories.findIndex((c) => c.id === id);
+    if (i < 0) return null;
+    const category = state.categories.splice(i, 1)[0];
+    const now = Date.now();
+    const affected = [];
+    state.notes.forEach((n) => {
+      if (n.categoryId === id) {
+        n.categoryId = null;
+        n.modifiedAt = now;
+        affected.push(n.id);
+      }
+    });
+    addTombstone(id, 'category');
+    commit();
+    return { category, affected };
+  }
+
+  function restoreCategory(snapshot) {
+    if (!snapshot || getCategory(snapshot.category.id)) return;
+    const now = Date.now();
+    clearTombstone(snapshot.category.id);
+    state.categories.push(Object.assign(normalizeCategory(snapshot.category), { modifiedAt: now }));
+    snapshot.affected.forEach((nid) => {
+      const n = getNote(nid);
+      if (n) {
+        n.categoryId = snapshot.category.id;
+        n.modifiedAt = now;
+      }
+    });
+    commit();
+  }
 
   /* ---------- Consultas ---------- */
 
@@ -467,7 +558,12 @@
     const sample = sampleData();
     sample.projects.forEach((p) => !getProject(p.id) && state.projects.push(normalizeProject(p)));
     sample.tasks.forEach((t) => !getTask(t.id) && state.tasks.push(normalizeTask(t)));
-    sample.notes.forEach((n) => !getNote(n.id) && state.notes.push(normalizeNote(n)));
+    sample.notes.forEach((n) => {
+      if (getNote(n.id)) return;
+      const note = normalizeNote(n);
+      note.categoryId = categoryOrNull(note.categoryId); // si borraste esa categoría, la nota queda sin ella
+      state.notes.push(note);
+    });
     commit();
   }
 
@@ -478,8 +574,10 @@
    */
   function mergeRemote(raw) {
     const remote = normalize(raw);
+    // Un dispositivo con una versión anterior no envía categorías: no se tratan como «las de fábrica» del otro
+    if (!raw || !Array.isArray(raw.categories)) remote.categories = [];
     const before = {};
-    const collections = ['tasks', 'projects', 'notes'];
+    const collections = ['tasks', 'projects', 'notes', 'categories'];
     collections.forEach((c) => (before[c] = new Map(state[c].map((x) => [x.id, x.modifiedAt]))));
 
     const tombs = new Map();
@@ -510,6 +608,10 @@
     state.tasks.forEach((t) => {
       if (t.projectId && !projectIds.has(t.projectId)) t.projectId = null;
     });
+    const categoryIds = new Set(state.categories.map((c) => c.id));
+    state.notes.forEach((n) => {
+      if (n.categoryId && !categoryIds.has(n.categoryId)) n.categoryId = null;
+    });
 
     if (!state.profile.name && remote.profile.name) state.profile.name = remote.profile.name;
     state.profile.welcomed = state.profile.welcomed || remote.profile.welcomed;
@@ -539,6 +641,7 @@
     getTask, addTask, updateTask, toggleDone, removeTask, restoreTask,
     getProject, addProject, updateProject, removeProject, restoreProject, projectStats, projectComplete,
     getNote, addNote, updateNote, removeNote, restoreNote, sortedNotes,
+    getCategory, addCategory, updateCategory, removeCategory, restoreCategory, noteColor,
     compareTasks, itemsOnDate, groupByDate, deadlinesByDate, overdue,
     setProfile, exportJSON, importJSON, clearAll, loadSample, snapshot, mergeRemote,
   };

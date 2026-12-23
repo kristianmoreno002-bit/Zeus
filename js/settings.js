@@ -105,6 +105,52 @@
     const R = Z.reminders;
     const box = h('div', { class: 'settings-block', id: 'st-reminders' });
     const backgroundNote = h('p', { class: 'settings-note' });
+    const historyHost = h('div', { class: 'history-host' });
+
+    /** Últimos avisos mostrados, plegado por defecto para no ocupar espacio ni llamar la atención. */
+    async function paintHistory() {
+      let list = [];
+      try {
+        list = await Z.remindersCore.history();
+      } catch (e) {
+        /* sin historial */
+      }
+      const previous = historyHost.querySelector('details');
+      const wasOpen = previous ? previous.open : false;
+      historyHost.replaceChildren(
+        h(
+          'details',
+          { class: 'help-details', id: 'st-history', open: wasOpen },
+          h('summary', null, 'Historial de avisos' + (list.length ? ' (' + list.length + ')' : '')),
+          list.length
+            ? h(
+                'div',
+                { class: 'history' },
+                h(
+                  'ul',
+                  { class: 'history__list' },
+                  list.map((item) =>
+                    h('li', null, h('span', { class: 'history__when' }, Z.dates.stamp(item.at)), h('span', { class: 'history__title' }, item.title), h('span', { class: 'history__body' }, item.body))
+                  )
+                ),
+                h(
+                  'button',
+                  {
+                    class: 'btn btn--ghost btn--sm',
+                    type: 'button',
+                    id: 'st-history-clear',
+                    onclick: async () => {
+                      await Z.remindersCore.clearHistory();
+                      paintHistory();
+                    },
+                  },
+                  'Borrar historial'
+                )
+              )
+            : h('p', { class: 'settings-note' }, 'Aquí verás los últimos avisos que Zeus te haya mostrado, por si cierras uno sin querer.')
+        )
+      );
+    }
 
     async function paintBackground() {
       if (!R.getSettings().enabled) {
@@ -204,9 +250,11 @@
               'Probar aviso'
             )
           ),
-          backgroundNote
+          backgroundNote,
+          historyHost
         );
         paintBackground();
+        paintHistory();
       }
 
       box.replaceChildren(...parts);
@@ -308,7 +356,7 @@
 
     const node = h(
       'div',
-      { class: 'settings-block' },
+      { class: 'settings-block', id: 'st-data' },
       h('h3', null, 'Tus datos'),
       h('p', { class: 'modal__text' }, 'Todo se guarda solo en este navegador: no hay cuentas ni servidores, así que una copia de seguridad es tu única red de protección. Descárgala cada semana y guárdala fuera del navegador.'),
       protection,
@@ -432,6 +480,14 @@
     if (opts.focus === 'guide') {
       const target = dlg.querySelector('#st-guide');
       if (target) target.scrollIntoView({ block: 'start' });
+    }
+
+    if (opts.focus === 'data') {
+      const target = dlg.querySelector('#st-download') || dlg.querySelector('#st-data');
+      if (target) {
+        target.scrollIntoView({ block: 'center' });
+        if (target.focus) target.focus({ preventScroll: true });
+      }
     }
 
     if (opts.focus === 'reminders') {

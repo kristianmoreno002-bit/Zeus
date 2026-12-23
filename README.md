@@ -8,7 +8,7 @@ Es un sitio estático (HTML, CSS y JavaScript sin dependencias ni paso de compil
 
 - **Inicio**: lo de hoy, lo atrasado, la semana y un bloque «Vencen pronto».
 - **Calendario** mensual y semanal. Las tareas se arrastran de un día a otro; las fechas límite de los proyectos aparecen marcadas.
-- **Tareas** con filtros, prioridad, hora y estado. **Notas** con guardado automático.
+- **Tareas** con filtros, prioridad, hora y estado. **Notas** con guardado automático, **categorías** personalizables (Trabajo, Casa, Estudio… o las tuyas) y colores.
 - **Proyectos** con tablero por estado. La **fecha límite es opcional**.
 - Búsqueda rápida (`Ctrl K`), tema claro y oscuro, y copias de seguridad en un archivo.
 - **Aplicación instalable**, **modo sin conexión**, **avisos de vencimiento** y **vinculación entre dispositivos**.
@@ -61,6 +61,8 @@ Límites que conviene conocer, porque no hay ningún servidor que envíe notific
 - Firefox y Safari no admiten esa sincronización. En iPhone y iPad las notificaciones web solo existen para aplicaciones añadidas a la pantalla de inicio; este caso no se ha podido probar.
 - Si el navegador bloquea las notificaciones del sitio, Zeus lo indica en Ajustes y sigue mostrando «Vencen pronto» en Inicio.
 
+**Sin saturar.** El aviso del día es el único que Zeus muestra por vencimientos, y no hay banners ni ventanas emergentes sobre la página. En Chrome y Edge de ordenador el aviso lleva `requireInteraction`: se queda en pantalla hasta que lo cierras, para no perderlo por un descuido (Firefox, Safari e iOS lo ignoran, y Android siempre permite deslizarlo). Los últimos 20 avisos mostrados se guardan en **Ajustes → Avisos de vencimiento → Historial de avisos** (plegado, en IndexedDB, solo en ese dispositivo). No hay botón de «posponer»: sin servidor no se puede programar un aviso a una hora exacta con la aplicación cerrada (Chrome abandonó las *Notification Triggers*), así que un «posponer» prometería algo que no se puede cumplir.
+
 ## Vincular el teléfono y el computador
 
 **Ajustes → Vincular dispositivos** (allí aparece el código QR). No hay servidor ni cuenta: los dos dispositivos abren un canal directo entre sí (WebRTC) y se pasan los datos por él.
@@ -87,15 +89,24 @@ El botón del chat (abajo a la derecha) abre un panel donde puedes escribir o el
 
 **Siempre al día.** Cada respuesta se calcula en el momento con los datos actuales, así que lo que crees después de abrir Zeus aparece en la siguiente pregunta. Si al volver a abrir el panel hubo cambios (tareas, proyectos o notas nuevas, algo completado o editado, o un día nuevo), añade un resumen actualizado que empieza diciendo qué hay de nuevo.
 
-**Notas.** Puede contarte cuántas notas tienes, mostrar las fijadas o las de hoy y esta semana («notas fijadas», «notas de esta semana»), y buscar por título o contenido («notas sobre portafolio», «busca factura en mis notas»), enseñando la línea donde aparece lo buscado. Solo las lee: no las resume ni las modifica.
+**Notas.** Puede contarte cuántas notas tienes, mostrar las fijadas, las de hoy y esta semana o las de una categoría («notas fijadas», «notas de esta semana», «notas de trabajo»), y buscar por título, contenido o categoría («notas sobre portafolio», «busca factura en mis notas»), enseñando la línea donde aparece lo buscado. Solo las lee: no las resume ni las modifica.
+
+## Notas: categorías y colores
+
+- Cada nota puede tener una **categoría** y, además, un **color propio** (en «Automático» usa el de su categoría). El color se ve como una barra en la lista, un borde de color arriba del editor y en la nota fijada de Inicio.
+- Vienen de serie *Trabajo, Casa, Estudio, Personal e Ideas*, con ids fijos (`cat_trabajo`…) para que dos dispositivos reconozcan la misma categoría al vincularse. Con **Categorías** (sobre la lista) o **Editar categorías** (en la nota) se crean, renombran, recolorean y eliminan; eliminar una **no borra sus notas**. Hay un máximo de 30 categorías y no se repiten nombres.
+- Los chips sobre la lista filtran por categoría (y «Sin categoría» cuando hace falta). El buscador de notas también encuentra por el nombre de la categoría.
+- **Paleta de 20 colores** (`Z.config.colors` en `js/config.js`) compartida por proyectos, notas y categorías. Todos tienen contraste AA con texto blanco. Es una paleta cerrada a propósito: el valor termina en estilos CSS y así se valida contra la lista (un color de una copia manipulada se descarta). Los seis primeros no deben cambiar, hay datos guardados con ellos.
+- Datos: `state.categories = [{ id, name, color, modifiedAt }]` y cada nota guarda `categoryId` y `color`. El esquema pasa a **v3**; una copia antigua sin categorías se restaura con las de fábrica, y una lista vacía se respeta (si las borraste, no vuelven). Al vincular, las categorías se combinan igual que lo demás (gana la última modificación, los borrados dejan lápida de tipo `category`). Un dispositivo con la versión anterior **no conoce las categorías**: actualiza todos antes de vincularlos.
 
 ## Tus datos
 
 Se guardan en `localStorage` del navegador (clave `zeus:data:v1`); los avisos usan además una pequeña base IndexedDB para que el service worker pueda leerlos. Nada sale del dispositivo salvo cuando tú vinculas otro dispositivo o descargas una copia.
 
 - Borrar los datos del sitio desde el navegador borra Zeus. Descarga copias de vez en cuando.
-- **Copias de seguridad**: Ajustes → Tus datos → *Descargar copia*. Zeus recuerda cuándo fue la última (en una clave aparte, `zeus:backup:v1`, que no se comparte al vincular) y muestra un aviso en Inicio si pasan 14 días, o 3 días si nunca descargaste una. El aviso se puede posponer. Restaurar una copia **reemplaza** todo lo que hay.
-- **Guía de uso**: en Ajustes, con lo esencial siempre a la vista y una guía completa (qué puede borrar los datos, cuándo hacer copias, uso en varios dispositivos, avisos, privacidad).
+- **Copias de seguridad**: Ajustes → Tus datos → *Descargar copia*. Zeus recuerda cuándo fue la última (en una clave aparte, `zeus:backup:v1`, que no se comparte al vincular). Restaurar una copia **reemplaza** todo lo que hay.
+- **Único aviso: al salir.** Inicio no muestra ningún banner. Al intentar cerrar o recargar, Zeus pide confirmación (`beforeunload`) **solo si** hay cambios sin copiar **y** la última copia tiene 7 o más días (o nunca hubo copia y los datos tienen 3 o más días). Límites del navegador: el texto es genérico y no se puede cambiar ni añadirle un botón; solo sale si la página recibió antes un clic o una pulsación; y en teléfonos casi nunca funciona. Por eso, si eliges *Quedarte*, medio segundo después Zeus muestra un aviso pequeño con *Descargar copia*. En un teléfono con Zeus instalado y los avisos activados, al dejar la aplicación puede salir una notificación **silenciosa** (`tag: zeus-backup`, como mucho una cada 3 días) que abre Ajustes en «Tus datos» (ruta `#/copia`). Los umbrales son constantes al principio de `js/backup.js` (`EXIT_DAYS`, `FIRST_NUDGE_DAYS`, `PHONE_GAP_DAYS`). El estado de la última copia sigue visible en Ajustes y en el asistente.
+- **Guía de uso**: en Ajustes, con lo esencial siempre a la vista y una guía completa (qué puede borrar los datos, copias de seguridad, el aviso al salir, uso en varios dispositivos, avisos, categorías y colores, asistente, privacidad).
 - En Ajustes puedes pedir al navegador que no limpie los datos si falta espacio (*Pedir protección*); instalar la aplicación suele conseguirlo.
 - Cada navegador y cada perfil tienen sus propios datos: lo guardado en Chrome no aparece en Firefox salvo que lo vincules o restaures una copia.
 
@@ -119,12 +130,12 @@ js/
   reminders-core.js        qué avisar (lo comparten la página y el service worker)
   reminders.js             permisos, ajustes y revisiones desde la página
   pwa.js                   instalación y registro del service worker
-  backup.js                copia de seguridad y fecha de la última
+  backup.js                copia de seguridad, fecha de la última y aviso al salir
   guide.js                 guía de uso y avisos importantes
   assistant-core.js        cerebro del asistente (reglas sobre los datos, sin DOM)
   assistant.js             botón flotante y panel de chat
   components.js            piezas de interfaz reutilizables
-  task-dialog.js, project-dialog.js, settings.js, palette.js
+  task-dialog.js, project-dialog.js, category-dialog.js, settings.js, palette.js
   qr.js                    dibujar y leer códigos QR
   sync.js, sync-panel.js   vinculación entre dispositivos
   router.js, main.js       rutas por hash y arranque
@@ -135,7 +146,7 @@ assets/                    iconos de la aplicación y tipografías (licencia OFL
 
 ## Si cambias el código
 
-El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v4` → `zeus-v5`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
+El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v6` → `zeus-v7`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
 
 Para probarlo en local necesitas un servidor, porque los service workers no funcionan desde `file://`:
 

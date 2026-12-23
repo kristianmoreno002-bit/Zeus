@@ -65,28 +65,6 @@
     );
   }
 
-  /** Recordatorio discreto cuando pasa demasiado tiempo sin descargar una copia. */
-  function backupNotice() {
-    const st = Z.backup.status();
-    if (!st.needsBackup || st.snoozed) return null;
-    const text =
-      st.lastAt === null
-        ? 'Aún no has descargado ninguna copia de seguridad. Tus datos solo están en este navegador y pueden borrarse.'
-        : 'Hace ' + st.days + ' días que no descargas una copia de seguridad. Tus datos solo están en este navegador y pueden borrarse.';
-    return h(
-      'section',
-      { class: 'notice', id: 'backup-notice', 'aria-label': 'Copia de seguridad' },
-      h('span', { class: 'notice__mark', 'aria-hidden': 'true' }, icon('alert')),
-      h('p', { class: 'notice__text' }, text),
-      h(
-        'div',
-        { class: 'notice__actions' },
-        h('button', { class: 'btn btn--primary btn--sm', type: 'button', id: 'notice-download', onclick: () => Z.backup.download() }, icon('download'), 'Descargar copia'),
-        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'notice-later', onclick: () => Z.backup.snooze() }, 'Recordármelo luego')
-      )
-    );
-  }
-
   function weekStrip() {
     const start = D.startOfWeek(D.today());
     const byDate = store.groupByDate();
@@ -197,6 +175,7 @@
     const overdue = store.overdue();
     const name = s.profile.name;
     const pinned = store.sortedNotes().find((n) => n.pinned);
+    const pinnedColor = pinned ? store.noteColor(pinned) : null;
 
     const todayBlock = h(
       'section',
@@ -225,7 +204,7 @@
         { class: 'page-head' },
         h('div', null, h('h1', null, D.greeting() + (name ? ', ' + name : '') + '.'), h('p', { class: 'page-head__lead' }, summary(items, overdue.length)))
       ),
-      s.profile.welcomed ? backupNotice() : welcome(),
+      s.profile.welcomed ? null : welcome(),
       h(
         'div',
         { class: 'dash' },
@@ -241,7 +220,12 @@
                 'section',
                 { class: 'panel', 'aria-labelledby': 'dash-note' },
                 h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'dash-note' }, 'Nota fijada')),
-                h('a', { class: 'pinned-note', href: '#/notas/' + pinned.id }, h('p', { class: 'pinned-note__title' }, pinned.title || 'Nota sin título'), h('p', { class: 'pinned-note__body' }, pinned.body))
+                h(
+                  'a',
+                  { class: 'pinned-note' + (pinnedColor ? ' has-color' : ''), href: '#/notas/' + pinned.id, style: pinnedColor ? { '--c': pinnedColor } : null },
+                  h('p', { class: 'pinned-note__title' }, pinned.title || 'Nota sin título'),
+                  h('p', { class: 'pinned-note__body' }, pinned.body)
+                )
               )
             : null
         )

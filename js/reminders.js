@@ -72,6 +72,7 @@
     const options = {
       body: message.body,
       tag: 'zeus-digest',
+      requireInteraction: true, // se queda hasta que lo cierres (Chrome y Edge en ordenador)
       icon: 'assets/icon-192.png',
       badge: 'assets/badge-96.png',
       lang: 'es',

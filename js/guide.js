@@ -13,7 +13,7 @@
   const KEY_POINTS = [
     '**Tus datos se guardan solo en este navegador.** No hay cuenta ni copia en ningún servidor.',
     '**Pueden borrarse**: al limpiar los datos del navegador, en una ventana privada o si el dispositivo se queda sin espacio.',
-    '**Descarga una copia de seguridad cada semana** (como mínimo cada dos) y guárdala fuera del navegador.',
+    '**Descarga una copia de seguridad cada semana** (como mínimo cada dos) y guárdala fuera del navegador. Zeus solo te lo recuerda al intentar salir.',
     '**Los avisos ayudan, pero no son infalibles.** Para algo que no puedes olvidar, pon también una alarma en tu teléfono.',
   ];
 
@@ -45,10 +45,23 @@
       title: 'Copias de seguridad: lo más importante',
       items: [
         'Ve a Ajustes → Tus datos → «Descargar copia». Se guarda un archivo `zeus-copia-AAAA-MM-DD.json`.',
-        'Hazla **cada semana** si usas Zeus a diario, y como mínimo cada dos semanas. Zeus te lo recuerda en Inicio cuando pasa demasiado tiempo.',
+        'Hazla **cada semana** si usas Zeus a diario, y como mínimo cada dos semanas.',
         'Hazla siempre antes de limpiar el navegador, borrar todo, restaurar otra copia, formatear o cambiar de equipo.',
         'Guárdala **fuera del navegador**: en una carpeta de tu computador, un USB, tu correo o tu nube. Lo ideal es tenerla en dos sitios.',
-        '«Restaurar copia» reemplaza todo lo que hay ahora en Zeus por el contenido del archivo.',
+        '«Restaurar copia» reemplaza todo lo que hay ahora en Zeus por el contenido del archivo. Una copia antigua, de antes de las categorías de notas, se restaura sin problema.',
+      ],
+    },
+    {
+      id: 'salida',
+      title: 'El aviso al salir',
+      text: 'Zeus no pone avisos ni ventanas sobre la página mientras la usas. El único recordatorio de copia de seguridad sale **al intentar salir**, y solo cuando hace falta:',
+      items: [
+        'Hay cambios sin copiar y la última copia tiene **7 días o más**. Si nunca has descargado una, cuando tus datos tengan 3 días o más. Si ya la hiciste esta semana, no te molesta.',
+        'En el **ordenador**, el aviso lo muestra el navegador con un texto fijo (algo como «¿Salir del sitio?»), que Zeus no puede cambiar ni ampliar. Si eliges **Quedarte**, Zeus te ofrece enseguida descargar la copia con un aviso pequeño abajo.',
+        'El navegador solo muestra ese aviso si antes hiciste clic o escribiste en la página. Es una protección suya y no se puede saltar.',
+        'En el **teléfono** el navegador casi nunca permite preguntar al salir. Si instalaste Zeus y activaste los avisos, al dejar la aplicación puede salir una notificación silenciosa (como mucho una cada 3 días). Al tocarla se abre Ajustes en «Tus datos».',
+        'Si cierras de golpe, se apaga el equipo o se acaba la batería, no hay aviso posible. Por eso conviene descargar la copia **cuando lo decidas tú**, sin esperar a que Zeus te lo recuerde.',
+        'El estado de tu última copia está siempre en Ajustes → Tus datos y puedes preguntárselo al asistente.',
       ],
     },
     {
@@ -67,8 +80,37 @@
       items: [
         'Zeus no tiene un servidor que te escriba: los avisos los genera el navegador de este dispositivo.',
         'Salen cuando Zeus está abierto y, si lo instalaste en Chrome o Edge, a veces también con la aplicación cerrada (el navegador decide cuándo).',
-        'Recibes como máximo un aviso al día, no antes de las 8:00.',
+        'Recibes como máximo un aviso al día con el resumen de lo que vence, no antes de las 8:00. Aparte del aviso de copia al salir, Zeus no muestra otras ventanas ni banners.',
+        'En Chrome y Edge del ordenador el aviso **se queda en pantalla hasta que lo cierras**, para no perderlo por un descuido. Firefox, Safari y el iPhone lo cierran solos, y en Android el sistema siempre permite quitarlo deslizándolo.',
+        'Si cierras un aviso sin querer, los últimos 20 están en Ajustes → Avisos de vencimiento → «Historial de avisos» (se guardan solo en este dispositivo).',
+        'Zeus no puede programar un aviso a una hora exacta con la aplicación cerrada, así que no hay botón de «posponer».',
         'Para algo que no puedes olvidar (un pago, una cita médica, una entrega) pon además una alarma en tu teléfono.',
+      ],
+    },
+    {
+      id: 'notas',
+      title: 'Notas: categorías y colores',
+      text: 'Para distinguir tus notas de un vistazo puedes darles una categoría y un color.',
+      items: [
+        'Cada nota puede tener una **categoría**. Vienen de serie Trabajo, Casa, Estudio, Personal e Ideas; elígela dentro de la nota.',
+        'Con **«Categorías»** (sobre la lista de notas) o **«Editar categorías»** (dentro de una nota) creas las tuyas, cambias su nombre y su color, o las quitas. Quitar una categoría **no borra sus notas**: quedan sin categoría.',
+        'Además, cada nota puede tener un **color propio**. En «Automático» usa el de su categoría. El color se ve como una barra en la lista, en la nota y en la nota fijada de Inicio.',
+        'Pulsa una categoría sobre la lista para ver solo esas notas. El buscador también encuentra por el nombre de la categoría.',
+        'Hay **20 colores** para categorías, notas y proyectos. Son una paleta fija, no un selector libre, para que se lean bien en el tema claro y en el oscuro.',
+        'Las categorías se guardan en las copias de seguridad y se combinan al vincular dispositivos. **Actualiza Zeus en todos tus dispositivos antes de vincularlos**: uno con la versión anterior no conoce las categorías y las perdería de esas notas.',
+      ],
+    },
+    {
+      id: 'asistente',
+      title: 'El asistente (botón de chat)',
+      text: 'El botón de chat, abajo a la derecha, responde preguntas sobre lo que tienes guardado. No es una inteligencia artificial: reconoce palabras clave y calcula con los datos de este dispositivo.',
+      items: [
+        'Entiende preguntas sobre tus pendientes, lo más urgente, lo de hoy y mañana, lo atrasado, lo que vence pronto, tus proyectos, tus notas, tus copias de seguridad y tus avisos. Escribe «ayuda» para ver ejemplos.',
+        'Responde siempre con tus datos de ese momento. Si creas o cambias algo, la siguiente respuesta ya lo incluye, y al volver a abrir el panel te cuenta qué hay de nuevo.',
+        'Puede revisar tus notas: contarlas, mostrar las fijadas, las de esta semana o las de una categoría («notas de trabajo») y buscar por título o contenido («busca factura en mis notas»).',
+        'Solo consulta: no crea, edita ni borra nada. Para eso usa los botones de siempre.',
+        'La insignia del botón cuenta las tareas atrasadas y las de hoy.',
+        'La conversación no se guarda: si recargas la página, empieza de cero. Tus datos sí siguen ahí.',
       ],
     },
     {
@@ -86,6 +128,7 @@
       items: [
         'Tus tareas, proyectos y notas no salen de este dispositivo, salvo cuando descargas una copia o vinculas otro dispositivo.',
         'Al vincular, el navegador consulta servidores públicos de Google y Cloudflare solo para encontrar la ruta entre los dos aparatos: ven tu dirección IP, no tus datos. Puedes evitarlo con «Usar solo mi red local».',
+        'El asistente trabaja dentro de tu dispositivo, también sin conexión: no envía a ningún sitio lo que preguntas ni el contenido de tus notas.',
         'Quien aloja la página (GitHub) puede ver que alguien la visita, como en cualquier sitio web, pero no ve lo que guardas.',
       ],
     },
@@ -96,7 +139,8 @@
         'Pulsa **N** para crear una tarea y **Ctrl K** (⌘ K en Mac) para buscar o ir a cualquier sitio.',
         'En el Calendario arrastra una tarea a otro día para cambiar su fecha.',
         'La fecha límite de un proyecto es opcional: si la pones, aparece marcada en el calendario y en «Vencen pronto».',
-        'El botón del asistente (abajo a la derecha) responde qué tienes pendiente y qué es más urgente. No es una inteligencia artificial en línea: responde con reglas sobre los datos de este dispositivo.',
+        'Dale a cada proyecto un color distinto (hay 20) y los reconocerás al instante en el calendario, las tareas y la barra lateral.',
+        'Si dudas de algo, pregúntale al asistente (el botón de chat) o escribe «ayuda» para ver qué entiende.',
       ],
     },
   ];

@@ -2,6 +2,9 @@
    Zeus · vista Notas
    El editor guarda al escribir. Mientras escribes no se repinta la vista
    completa: solo se actualiza el elemento de la lista, para no perder el foco.
+
+   Cada nota puede tener una categoría (con su color) y, si quieres, un color
+   propio que manda sobre el de la categoría.
    ========================================================================== */
 (function () {
   'use strict';
@@ -11,21 +14,37 @@
   const store = Z.store;
   const D = Z.dates;
 
-  const state = { query: '' };
+  const NONE = '__none'; // filtro «Sin categoría»
+  const state = { query: '', cat: '' };
   const isDesktop = () => window.matchMedia('(min-width: 861px)').matches;
 
   function noteItem(note, selectedId) {
+    const color = store.noteColor(note);
+    const cat = note.categoryId ? store.getCategory(note.categoryId) : null;
     return h(
       'a',
-      { class: 'note-item', href: '#/notas/' + note.id, 'data-note': note.id, 'aria-current': note.id === selectedId ? 'true' : null },
+      {
+        class: 'note-item' + (color ? ' has-color' : ''),
+        href: '#/notas/' + note.id,
+        'data-note': note.id,
+        style: color ? { '--c': color } : null,
+        'aria-current': note.id === selectedId ? 'true' : null,
+      },
       h('span', { class: 'note-item__title' }, note.pinned ? icon('pin') : null, h('span', null, note.title || 'Nota sin título')),
       note.body ? h('span', { class: 'note-item__excerpt' }, note.body) : null,
-      h('span', { class: 'note-item__when' }, D.stamp(note.updatedAt))
+      h(
+        'span',
+        { class: 'note-item__foot' },
+        cat ? h('span', { class: 'note-item__cat' }, h('i', { class: 'dot', style: { '--c': cat.color }, 'aria-hidden': 'true' }), cat.name) : null,
+        h('span', { class: 'note-item__when' }, D.stamp(note.updatedAt))
+      )
     );
   }
 
   function createNote() {
-    const note = store.addNote({});
+    // Si hay una categoría elegida en el filtro, la nota nueva nace en ella
+    const cat = state.cat && state.cat !== NONE ? store.getCategory(state.cat) : null;
+    const note = store.addNote({ categoryId: cat ? cat.id : null });
     Z.router.go('/notas/' + note.id);
     // el editor se pinta en el siguiente ciclo; el foco va al título
     setTimeout(() => {
@@ -34,24 +53,63 @@
     }, 60);
   }
 
+  /** Texto de lo que significa el color de una nota, para el resumen del selector. */
+  function colorLabel(note) {
+    if (note.color) {
+      const c = Z.config.colors.find((x) => x.hex === note.color);
+      return c ? c.name : 'Personalizado';
+    }
+    const cat = note.categoryId ? store.getCategory(note.categoryId) : null;
+    return cat ? 'Automático (el de ' + cat.name + ')' : 'Sin color';
+  }
+
+  function colorPicker(note, onPick) {
+    const dot = h('i', { class: 'dot dot--lg', 'aria-hidden': 'true' });
+    const label = h('span', null);
+    const summary = h('summary', { class: 'note-color__summary' }, dot, h('span', { class: 'note-color__title' }, 'Color:'), label);
+
+    const options = [{ hex: '', name: 'Automático' }].concat(Z.config.colors).map((c) =>
+      h(
+        'label',
+        { class: 'swatch swatch--sm' + (c.hex ? '' : ' swatch--auto'), style: c.hex ? { '--c': c.hex } : null, title: c.hex ? c.name : 'Automático: usa el color de la categoría' },
+        h('input', {
+          type: 'radio', name: 'note-color', value: c.hex, checked: (note.color || '') === c.hex,
+          'aria-label': c.hex ? c.name : 'Automático, usa el color de la categoría',
+          onchange: () => onPick(c.hex || null),
+        }),
+        h('span', null, icon('check'))
+      )
+    );
+
+    const node = h('details', { class: 'note-color', id: 'note-color' }, summary, h('div', { class: 'swatches swatches--sm', role: 'radiogroup', 'aria-label': 'Color de la nota' }, options));
+
+    function paint(current) {
+      const color = store.noteColor(current);
+      if (color) dot.style.setProperty('--c', color);
+      else dot.style.removeProperty('--c');
+      dot.classList.toggle('dot--empty', !color);
+      label.textContent = colorLabel(current);
+    }
+    paint(note);
+    return { node, paint };
+  }
+
   function editor(note) {
     const stampEl = h('span', { class: 'spacer' }, 'Actualizada ' + D.stamp(note.updatedAt));
+    const article = h('article', { class: 'note-editor' });
 
-    // Actualiza en sitio el elemento de la lista y la marca de tiempo
+    // Actualiza en sitio el elemento de la lista, el acento de color y la marca de tiempo
     function touched() {
       const updated = store.getNote(note.id);
+      if (!updated) return;
       stampEl.textContent = 'Actualizada ' + D.stamp(updated.updatedAt);
+      const color = store.noteColor(updated);
+      article.classList.toggle('has-color', !!color);
+      if (color) article.style.setProperty('--c', color);
+      else article.style.removeProperty('--c');
+      picker.paint(updated);
       const item = document.querySelector('[data-note="' + note.id + '"]');
-      if (item) {
-        item.querySelector('.note-item__title span:last-child').textContent = updated.title || 'Nota sin título';
-        let excerpt = item.querySelector('.note-item__excerpt');
-        if (updated.body && !excerpt) {
-          excerpt = h('span', { class: 'note-item__excerpt' });
-          item.insertBefore(excerpt, item.querySelector('.note-item__when'));
-        }
-        if (excerpt) excerpt.textContent = updated.body;
-        item.querySelector('.note-item__when').textContent = D.stamp(updated.updatedAt);
-      }
+      if (item) item.replaceWith(noteItem(updated, updated.id));
     }
 
     const title = h('input', {
@@ -75,11 +133,34 @@
       note.body
     );
 
-    return h(
-      'article',
-      { class: 'note-editor' },
+    const categories = store.get().categories;
+    const catSelect = h(
+      'select',
+      {
+        class: 'select', id: 'note-cat', 'aria-label': 'Categoría de la nota',
+        onchange: () => {
+          store.updateNote(note.id, { categoryId: catSelect.value || null }, { silent: true });
+          touched();
+        },
+      },
+      h('option', { value: '' }, 'Sin categoría'),
+      categories.map((c) => h('option', { value: c.id, selected: c.id === note.categoryId }, c.name))
+    );
+    const picker = colorPicker(note, (hex) => {
+      store.updateNote(note.id, { color: hex }, { silent: true });
+      touched();
+    });
+
+    article.append(
       h('a', { class: 'back-link notes__back', href: '#/notas' }, icon('chevron-left'), 'Todas las notas'),
       title,
+      h(
+        'div',
+        { class: 'note-editor__meta' },
+        h('label', { class: 'note-field', for: 'note-cat' }, h('span', null, 'Categoría'), catSelect),
+        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'note-manage-cats', onclick: () => Z.categoryDialog.open() }, icon('edit'), 'Editar categorías'),
+        picker.node
+      ),
       body,
       h(
         'div',
@@ -106,6 +187,45 @@
         )
       )
     );
+    const color = store.noteColor(note);
+    if (color) {
+      article.classList.add('has-color');
+      article.style.setProperty('--c', color);
+    }
+    return article;
+  }
+
+  /** Fila de chips para filtrar por categoría. */
+  function categoryFilter(all, onChange) {
+    const categories = store.get().categories;
+    if (!categories.length && !all.length) return null;
+    const hasLoose = all.some((n) => !n.categoryId);
+
+    const chip = (value, label, color) =>
+      h(
+        'button',
+        {
+          class: 'cat-chip', type: 'button', 'data-cat': value, 'aria-pressed': String(state.cat === value),
+          onclick: () => {
+            state.cat = state.cat === value ? '' : value;
+            // Se marcan en sitio (sin repintar la fila) para no perder el foco del teclado
+            chips.forEach((c) => c.setAttribute('aria-pressed', String(state.cat === c.getAttribute('data-cat'))));
+            onChange();
+          },
+        },
+        color ? h('i', { class: 'dot', style: { '--c': color }, 'aria-hidden': 'true' }) : null,
+        label
+      );
+
+    const chips = [chip('', 'Todas')].concat(categories.map((c) => chip(c.id, c.name, c.color)));
+    if (categories.length && hasLoose) chips.push(chip(NONE, 'Sin categoría'));
+
+    return h(
+      'div',
+      { class: 'cat-filter', role: 'group', 'aria-label': 'Filtrar por categoría' },
+      chips,
+      h('button', { class: 'cat-chip cat-chip--manage', type: 'button', id: 'notes-manage-cats', onclick: () => Z.categoryDialog.open() }, icon('edit'), 'Categorías')
+    );
   }
 
   function render(params) {
@@ -116,6 +236,10 @@
       Z.router.go('/notas', { replace: true });
       return null;
     }
+    // Un filtro que apunta a una categoría borrada se quita solo
+    if (state.cat && state.cat !== NONE && !store.getCategory(state.cat)) state.cat = '';
+    if (state.cat === NONE && !all.some((n) => !n.categoryId)) state.cat = '';
+
     // En pantallas anchas siempre hay una nota abierta
     if (!selected && isDesktop() && all.length) {
       Z.router.go('/notas/' + all[0].id, { replace: true });
@@ -125,11 +249,22 @@
     const items = h('div', { class: 'notes__items' });
     const fillItems = () => {
       const q = fold(state.query).trim();
-      const list = all.filter((n) => !q || fold(n.title + ' ' + n.body).includes(q));
+      const list = all.filter((n) => {
+        if (state.cat === NONE ? n.categoryId : state.cat && n.categoryId !== state.cat) return false;
+        if (!q) return true;
+        const cat = n.categoryId ? store.getCategory(n.categoryId) : null;
+        return fold(n.title + ' ' + n.body + ' ' + (cat ? cat.name : '')).includes(q);
+      });
+      const filtering = q || state.cat;
       items.replaceChildren(
         ...(list.length
           ? list.map((n) => noteItem(n, selected && selected.id))
-          : [Z.components.emptyState(q ? 'Sin resultados' : 'Aún no tienes notas', q ? 'No hay notas que coincidan con «' + state.query.trim() + '».' : 'Crea una para guardar ideas, listas o apuntes.')])
+          : [
+              Z.components.emptyState(
+                filtering ? 'Sin resultados' : 'Aún no tienes notas',
+                q ? 'No hay notas que coincidan con «' + state.query.trim() + '».' : state.cat ? 'No hay notas en esta categoría.' : 'Crea una para guardar ideas, listas o apuntes.'
+              ),
+            ])
       );
     };
     fillItems();
@@ -141,6 +276,8 @@
         fillItems();
       },
     });
+
+    const filter = categoryFilter(all, fillItems);
 
     const placeholder = h(
       'div',
@@ -160,7 +297,7 @@
       h(
         'div',
         { class: 'notes', 'data-mode': selected ? 'editor' : 'list' },
-        h('div', { class: 'notes__list' }, search, items),
+        h('div', { class: 'notes__list' }, search, filter, items),
         selected ? editor(selected) : placeholder
       )
     );

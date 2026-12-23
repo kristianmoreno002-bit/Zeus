@@ -15,7 +15,7 @@ try {
 }
 
 // Si cambias la lista de archivos de abajo, sube este número para que los dispositivos la actualicen.
-const CACHE = 'zeus-v4';
+const CACHE = 'zeus-v6';
 
 const PRECACHE = [
   './',
@@ -50,6 +50,7 @@ const PRECACHE = [
   'js/components.js',
   'js/task-dialog.js',
   'js/project-dialog.js',
+  'js/category-dialog.js',
   'js/guide.js',
   'js/settings.js',
   'js/palette.js',
@@ -126,6 +127,8 @@ function showDigest(message) {
   return self.registration.showNotification(message.title, {
     body: message.body,
     tag: 'zeus-digest',
+    // Se queda en pantalla hasta que lo cierres, para no perderlo por un descuido (Chrome y Edge en ordenador)
+    requireInteraction: true,
     icon: 'assets/icon-192.png',
     badge: 'assets/badge-96.png',
     lang: 'es',

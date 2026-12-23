@@ -149,9 +149,21 @@
     },
   };
 
+  /** Destino del aviso de copia pendiente en el teléfono: vuelve a Inicio y abre Ajustes en «Tus datos». */
+  const backupView = {
+    nav: 'inicio',
+    title: 'Copia de seguridad',
+    render() {
+      go('/inicio', { replace: true });
+      setTimeout(() => Z.settings && Z.settings.open({ focus: 'data' }), 80);
+      return null;
+    },
+  };
+
   function start() {
     add('/inicio', Z.views.dashboard);
     add('/nueva-tarea', newTaskView);
+    add('/copia', backupView);
     add('/calendario', Z.views.calendar);
     add('/tareas', Z.views.tasks);
     add('/proyectos', Z.views.projects);

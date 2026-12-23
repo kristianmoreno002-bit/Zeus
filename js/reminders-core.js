@@ -108,6 +108,29 @@
 
   const getSettings = async () => Object.assign({}, DEFAULTS, await kv.get('settings'));
 
+  /* ---------- Historial de avisos ---------- */
+  // Los avisos se quedan en pantalla hasta que los cierras (donde el navegador lo permite), y un aviso
+  // cerrado sin querer no se puede recuperar. Por eso se guardan los últimos en Ajustes, sin molestar.
+
+  const HISTORY_MAX = 20;
+
+  async function history() {
+    const list = await kv.get('history');
+    return Array.isArray(list) ? list : [];
+  }
+
+  async function record(message) {
+    try {
+      const list = await history();
+      list.unshift({ at: Date.now(), title: message.title, body: message.body });
+      await kv.set('history', list.slice(0, HISTORY_MAX));
+    } catch (e) {
+      /* el historial es un extra: si falla, el aviso ya salió */
+    }
+  }
+
+  const clearHistory = () => kv.set('history', []).catch(() => null);
+
   /**
    * Revisa y, si toca, muestra el aviso del día. Lo llama la página (al abrir, al volver a ella
    * y cada 30 min) y el service worker (sincronización periódica). `show` lo aporta quien llama.
@@ -126,8 +149,9 @@
 
     await kv.set('lastDigest', today);
     await opts.show(message);
+    await record(message);
     return { status: 'shown', count: message.count };
   }
 
-  Z.remindersCore = { DEFAULTS, MIN_HOUR, kv, collect, digest, run, getSettings };
+  Z.remindersCore = { DEFAULTS, MIN_HOUR, kv, collect, digest, run, getSettings, history, clearHistory };
 })(typeof self !== 'undefined' ? self : window);

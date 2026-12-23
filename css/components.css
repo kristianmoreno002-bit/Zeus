@@ -273,6 +273,155 @@
   outline-offset: 5px;
 }
 
+/* Selector de color más compacto (notas y categorías) */
+.swatches--sm {
+  gap: 6px;
+}
+
+.swatch--sm span {
+  width: 28px;
+  height: 28px;
+}
+
+.swatch--sm .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.swatch--sm input:checked + span {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--c);
+}
+
+/* «Automático»: sin color propio, usa el de la categoría */
+.swatch--auto span {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+
+.swatch--auto input:checked + span {
+  box-shadow: inset 0 0 0 1.5px var(--line-strong), 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink-2);
+}
+
+/* En el tema oscuro los colores más hondos casi se funden con el fondo: se les da un borde fino */
+:root[data-theme="dark"] .swatch input:not(:checked) + span,
+:root[data-theme="dark"] .dot,
+:root[data-theme="dark"] .cat-dot {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+:root[data-theme="dark"] .swatch--auto input:not(:checked) + span {
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+
+.dot--lg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Sin color: círculo vacío */
+.dot--empty {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+
+/* ---------- Categorías de notas ---------- */
+
+.cat-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+
+.cat-chip:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.cat-chip[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+
+.cat-chip--manage {
+  border-style: dashed;
+}
+
+.cat-chip .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.cat-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.cat-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.cat-row__main {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.cat-row__main .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.cat-row__count {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.cat-dot {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--line-strong);
+}
+
+.cat-empty {
+  padding: var(--s3) 0;
+  color: var(--ink-2);
+}
+
+.cat-add {
+  display: flex;
+  gap: var(--s2);
+}
+
+.cat-add .input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* ---------- Casilla de tarea ---------- */
 
 .check {
@@ -1021,6 +1170,45 @@
   list-style: disc;
 }
 
+.history {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+
+.history__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.history__list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: var(--s3);
+  border-left: 3px solid var(--line-strong);
+}
+
+.history__when {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+
+.history__title {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.history__body {
+  white-space: pre-line;
+}
+
 .diag-list {
   display: flex;
   flex-direction: column;
@@ -1089,40 +1277,6 @@
 
 .guide-section h3 {
   font-size: var(--fs-md);
-}
-
-/* ---------- Aviso sobre copias de seguridad (Inicio) ---------- */
-
-.notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2) var(--s4);
-  margin-bottom: var(--s5);
-  padding: var(--s3) var(--s4);
-  border: 1px solid var(--line-strong);
-  border-left: 4px solid var(--bolt);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-}
-
-.notice__mark {
-  display: grid;
-  place-items: center;
-  color: var(--ink);
-}
-
-.notice__text {
-  flex: 1 1 280px;
-  min-width: 0;
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.notice__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
 }
 
 /* ---------- Asistente ---------- */
