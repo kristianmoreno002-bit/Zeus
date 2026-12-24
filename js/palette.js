@@ -27,6 +27,8 @@
       { label: 'Ir a Proyectos', icon: 'folder', kind: 'Ir a', run: go('/proyectos') },
       { label: 'Ir a Notas', icon: 'note', kind: 'Ir a', run: go('/notas') },
       { label: 'Cambiar tema', icon: Z.theme.effective() === 'dark' ? 'sun' : 'moon', kind: 'Acción', run: () => Z.theme.toggle() },
+      { label: 'Personalizar Inicio', icon: 'sliders', kind: 'Acción', run: () => Z.homeDialog.open() },
+      { label: 'Cambiar el color de fondo', icon: 'sun', kind: 'Acción', run: () => Z.settings.open({ focus: 'look' }) },
       { label: 'Abrir el asistente', icon: 'chat', kind: 'Acción', run: () => Z.assistant.open() },
       { label: 'Guía de uso y avisos', icon: 'book', kind: 'Acción', run: () => Z.guide.open() },
       { label: 'Abrir ajustes', icon: 'sliders', kind: 'Acción', run: () => Z.settings.open() },
@@ -42,7 +44,7 @@
     const s = store.get();
     const results = [];
 
-    actions().filter((a) => matches(a.label)).slice(0, query ? 4 : 13).forEach((a) => results.push(a));
+    actions().filter((a) => matches(a.label)).slice(0, query ? 4 : 15).forEach((a) => results.push(a));
     if (!words.length) return results;
 
     s.tasks

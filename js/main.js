@@ -40,6 +40,14 @@
     btn.setAttribute('aria-label', dark ? 'Cambiar al tema claro' : 'Cambiar al tema oscuro');
   }
 
+  /** El color de la barra del sistema (móvil y app instalada) sigue a la paleta elegida. */
+  function paintThemeColor() {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    const storm = getComputedStyle(document.documentElement).getPropertyValue('--storm').trim();
+    if (storm) meta.setAttribute('content', storm);
+  }
+
   const isTyping = (el) => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
 
   function wire() {
@@ -48,6 +56,8 @@
     $('#settings-btn').addEventListener('click', () => Z.settings.open());
     $('#theme-btn').addEventListener('click', () => Z.theme.toggle());
     document.addEventListener('zeus:theme', renderThemeButton);
+    document.addEventListener('zeus:theme', paintThemeColor);
+    paintThemeColor();
 
     $('#search-kbd').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
 
@@ -117,6 +127,7 @@
   Z.reminders.start();
   document.addEventListener('zeus:reminders', () => Z.router.refresh());
   document.addEventListener('zeus:backup', () => Z.router.refresh());
+  document.addEventListener('zeus:prefs', () => Z.router.refresh());
 
   if (pendingCode) setTimeout(() => openLink(pendingCode), 200);
 })();

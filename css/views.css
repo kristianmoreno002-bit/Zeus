@@ -93,22 +93,44 @@
 }
 
 .dash {
+  /* Contenedor de consulta: el número de columnas depende del ancho que queda junto al menú, no de la pantalla */
+  container-type: inline-size;
+}
+
+.widgets {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  gap: var(--s7);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s5);
   align-items: start;
 }
 
-.dash__main,
-.dash__side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s6);
+.widget {
   min-width: 0;
 }
 
-.dash__main section > .quick-add {
+.widget > .quick-add {
   margin-bottom: var(--s2);
+}
+
+.widget > .muted:last-child {
+  display: inline-block;
+  margin-top: var(--s3);
+}
+
+@container (min-width: 700px) {
+  .widgets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .widget--wide {
+    grid-column: span 2;
+  }
+}
+
+@container (min-width: 1120px) {
+  .widgets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .panel {
@@ -225,29 +247,148 @@
   grid-column: 1 / -1;
 }
 
-.pinned-note {
-  display: block;
+/* Calendario del mes (widget) */
+.mini-cal__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
 }
 
-.pinned-note.has-color {
-  padding-left: var(--s3);
+.mini-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin-bottom: var(--s3);
+}
+
+.mini-cal__dow {
+  padding-bottom: var(--s1);
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: center;
+}
+
+.mini-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 4px 0;
+  border-radius: var(--radius-m);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.mini-day:hover {
+  background: var(--surface-2);
+}
+
+.mini-day.is-other {
+  color: var(--ink-3);
+}
+
+.mini-day__num {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-day.is-today .mini-day__num {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+
+.mini-day.has-deadline .mini-day__num {
+  box-shadow: inset 0 0 0 2px var(--bolt);
+}
+
+.mini-day.is-today.has-deadline .mini-day__num {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--bolt);
+}
+
+.mini-day__dots {
+  display: flex;
+  gap: 2px;
+  height: 5px;
+}
+
+.mini-day__dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+/* Notas (widget) */
+.mini-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.mini-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.mini-note:hover {
+  border-color: var(--line-strong);
+}
+
+.mini-note.has-color {
   border-left: 4px solid var(--c);
 }
 
-.pinned-note__title {
-  margin-bottom: var(--s2);
-  font-family: var(--font-display);
-  font-size: var(--fs-md);
-  font-weight: 800;
+.mini-note__title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-weight: 700;
 }
 
-.pinned-note__body {
+.mini-note__title .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+
+.mini-note__title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-note__body {
   display: -webkit-box;
   overflow: hidden;
   color: var(--ink-2);
+  font-size: var(--fs-sm);
   white-space: pre-line;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 2;
+}
+
+.mini-note__cat {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
 }
 
 /* ==========================================================================
@@ -1070,11 +1211,6 @@
    ========================================================================== */
 
 @media (max-width: 1180px) {
-  .dash {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s6);
-  }
-
   .cal-layout {
     grid-template-columns: minmax(0, 1fr);
   }

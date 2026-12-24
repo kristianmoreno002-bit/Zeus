@@ -94,10 +94,22 @@
       items: [
         'Cada nota puede tener una **categoría**. Vienen de serie Trabajo, Casa, Estudio, Personal e Ideas; elígela dentro de la nota.',
         'Con **«Categorías»** (sobre la lista de notas) o **«Editar categorías»** (dentro de una nota) creas las tuyas, cambias su nombre y su color, o las quitas. Quitar una categoría **no borra sus notas**: quedan sin categoría.',
-        'Además, cada nota puede tener un **color propio**. En «Automático» usa el de su categoría. El color se ve como una barra en la lista, en la nota y en la nota fijada de Inicio.',
+        'Además, cada nota puede tener un **color propio**. En «Automático» usa el de su categoría. El color se ve como una barra en la lista, en la nota y en el widget «Notas» de Inicio.',
         'Pulsa una categoría sobre la lista para ver solo esas notas. El buscador también encuentra por el nombre de la categoría.',
         'Hay **20 colores** para categorías, notas y proyectos. Son una paleta fija, no un selector libre, para que se lean bien en el tema claro y en el oscuro.',
         'Las categorías se guardan en las copias de seguridad y se combinan al vincular dispositivos. **Actualiza Zeus en todos tus dispositivos antes de vincularlos**: uno con la versión anterior no conoce las categorías y las perdería de esas notas.',
+      ],
+    },
+    {
+      id: 'apariencia',
+      title: 'Apariencia, Inicio y widgets',
+      text: 'Zeus se adapta a ti: eliges los colores y qué ves al abrirlo.',
+      items: [
+        '**Color de fondo.** En Ajustes hay 8 colores (Tormenta, Rubí, Atardecer, Bosque, Océano, Amatista, Rosa y Grafito). Cada uno tiene versión clara y oscura, y se combina con el **tema** (Automático, Claro u Oscuro) que elijas aparte: puedes tener, por ejemplo, Rubí en oscuro.',
+        '**Inicio a tu medida.** Con **«Personalizar»** (arriba en Inicio, o en Ajustes) eliges qué widgets ver, los mueves de sitio y decides si cada uno es normal o ancho. Hay ocho: Hoy, Vencen pronto, Atrasadas, Esta semana, Calendario, Tareas, Proyectos y Notas. «Atrasadas» solo aparece cuando hay tareas atrasadas.',
+        'Los widgets son **resúmenes**: sirven para marcar una tarea, saltar a un día del calendario o abrir una nota. Para editar a fondo, entra en su sección.',
+        'El color de fondo y la disposición de Inicio se guardan **solo en este dispositivo**. No van en las copias de seguridad ni se pasan al vincular: tu teléfono y tu computador pueden verse distintos. Si borras los datos del navegador se pierden, pero se vuelven a elegir en un momento.',
+        '**Widgets en la pantalla de inicio del teléfono o del computador:** una página web no puede crearlos. Android no los ofrece para sitios web y en Windows solo existen con un formato especial de Microsoft Edge que Zeus no usa. Lo que sí hay son los widgets de dentro de Zeus y, con la app instalada, **accesos directos** al mantener pulsado su icono: Nueva tarea, Calendario, Tareas y Notas (en el computador, con clic derecho sobre el icono).',
       ],
     },
     {

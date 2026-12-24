@@ -45,6 +45,19 @@
     ],
     maxCategories: 30,
 
+    // Lo que puede mostrar Inicio, en el orden de fábrica. `show` y `wide` son los valores iniciales;
+    // cada persona los cambia en «Personalizar Inicio» (se guarda en este dispositivo).
+    homeWidgets: [
+      { id: 'hoy', name: 'Hoy', description: 'Lo que tienes hoy y un campo para añadir tareas.', show: true, wide: true },
+      { id: 'vencen', name: 'Vencen pronto', description: 'Tareas y proyectos con fecha límite cercana.', show: true, wide: false },
+      { id: 'atrasadas', name: 'Atrasadas', description: 'Tareas cuya fecha ya pasó. Solo aparece si hay alguna.', show: true, wide: false },
+      { id: 'semana', name: 'Esta semana', description: 'Los siete días de la semana con sus pendientes.', show: true, wide: false },
+      { id: 'calendario', name: 'Calendario', description: 'El mes completo, con una marca en los días que tienen algo.', show: false, wide: false },
+      { id: 'tareas', name: 'Tareas', description: 'Tus próximas tareas sin terminar, con casilla para marcarlas.', show: false, wide: false },
+      { id: 'proyectos', name: 'Proyectos', description: 'Tu avance en cada proyecto.', show: true, wide: false },
+      { id: 'notas', name: 'Notas', description: 'Tus notas fijadas y las más recientes, con su color.', show: true, wide: false },
+    ],
+
     statuses: [
       { id: 'todo', label: 'Por hacer' },
       { id: 'doing', label: 'En curso' },

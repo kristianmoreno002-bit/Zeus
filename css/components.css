@@ -1546,3 +1546,236 @@
   }
 }
 
+
+/* ---------- Personalizar Inicio ---------- */
+
+.segmented--sm .segmented__opt span {
+  min-height: 28px;
+  padding: 3px var(--s3);
+  line-height: 22px;
+  font-size: var(--fs-sm);
+}
+
+.home-list {
+  display: flex;
+  flex-direction: column;
+  margin: var(--s4) 0 var(--s2);
+  border-top: 1px solid var(--line);
+}
+
+.home-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s4);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.home-row__main {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.home-row__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.home-row__name {
+  font-weight: 700;
+}
+
+.home-row__desc {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.home-row.is-off .home-row__name {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.home-row__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.home-moves {
+  display: flex;
+  gap: var(--s1);
+}
+
+/* No hay flechas arriba/abajo en los iconos: se gira la que apunta a la izquierda */
+.home-move--up .icon {
+  transform: rotate(90deg);
+}
+
+.home-move--down .icon {
+  transform: rotate(-90deg);
+}
+
+.home-move:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.home-switch {
+  flex: none;
+  appearance: none;
+  position: relative;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--line-strong);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.home-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(10, 14, 40, 0.3);
+  transition: transform 0.15s;
+}
+
+.home-switch:checked {
+  background: var(--primary);
+}
+
+.home-switch:checked::after {
+  transform: translateX(16px);
+}
+
+.home-switch:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.home-status {
+  min-height: 1.4em;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-switch,
+  .home-switch::after {
+    transition: none;
+  }
+}
+
+/* ---------- Color de fondo (Ajustes) ---------- */
+
+.pal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: var(--s2);
+}
+
+.pal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.pal-card input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pal-card:hover {
+  border-color: var(--line-strong);
+}
+
+.pal-card:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.pal-card:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Miniatura: barra lateral, fondo, una tarjeta y el color de acento */
+.pal-card__prev {
+  position: relative;
+  display: block;
+  height: 46px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--pv-bg);
+}
+
+.pal-card__prev::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 22%;
+  background: var(--pv-storm);
+}
+
+.pal-card__prev::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: calc(22% + 8px);
+  height: 18px;
+  border-radius: 4px;
+  background: var(--pv-surface);
+}
+
+.pal-card__dot {
+  position: absolute;
+  right: 12px;
+  bottom: 7px;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--pv-accent);
+}
+
+.pal-card__name {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.pal-card__name .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+  visibility: hidden;
+}
+
+.pal-card:has(input:checked) .pal-card__name .icon {
+  visibility: visible;
+}

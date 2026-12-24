@@ -5,7 +5,7 @@
   'use strict';
 
   const Z = (window.Zeus = window.Zeus || {});
-  const { h, icon, plural, capitalize } = Z.ui;
+  const { h, icon, plural } = Z.ui;
   const store = Z.store;
   const D = Z.dates;
   const C = Z.components;
@@ -65,136 +65,33 @@
     );
   }
 
-  function weekStrip() {
-    const start = D.startOfWeek(D.today());
-    const byDate = store.groupByDate();
-    const todayISO = D.todayISO();
-    const days = [];
-    for (let i = 0; i < 7; i++) {
-      const date = D.addDays(start, i);
-      const iso = D.toISO(date);
-      const items = byDate.get(iso) || [];
-      const bars = items.slice(0, 4).map((t) => h('i', { style: { '--c': C.projectColor(t.projectId) || 'var(--neutral)' } }));
-      days.push(
-        h(
-          'a',
-          {
-            class: 'wk-day' + (iso === todayISO ? ' is-today' : ''),
-            href: '#/calendario',
-            'aria-label': capitalize(D.long(iso)) + ', ' + items.length + ' ' + plural(items.length, 'elemento', 'elementos'),
-            onclick: (e) => {
-              e.preventDefault();
-              Z.views.calendar.focusDate(iso);
-              Z.router.go('/calendario');
-            },
-          },
-          h('span', { class: 'wk-day__name' }, D.WEEKDAYS_MON_FIRST[i]),
-          h('span', { class: 'wk-day__num' }, date.getDate()),
-          h('span', { class: 'wk-day__bars' }, bars)
-        )
-      );
-    }
-    return h('div', { class: 'week-strip' }, days);
-  }
-
-  function projectLines() {
-    const projects = store.get().projects;
-    if (!projects.length) {
-      return C.emptyState('Aún no tienes proyectos', 'Agrupa tareas relacionadas para ver cuánto avanzas.', h('button', { class: 'btn btn--subtle', type: 'button', onclick: () => Z.projectDialog.open() }, 'Crear proyecto'));
-    }
-    return h(
-      'div',
-      { class: 'proj-lines' },
-      projects.map((p) => {
-        const stats = store.projectStats(p.id);
-        return h(
-          'a',
-          { class: 'proj-line', href: '#/proyectos/' + p.id },
-          C.projectPill(p),
-          h('span', { class: 'proj-line__count' }, stats.done + ' de ' + stats.total),
-          C.segments(stats, p.color)
-        );
-      })
-    );
-  }
-
-  /** Tareas y proyectos que vencen dentro del plazo de aviso (10 días por defecto). */
-  function dueSoonPanel() {
-    // Lo de hoy y lo atrasado ya tiene su bloque; aquí van las tareas de mañana en adelante y los proyectos
-    // Los proyectos van primero: son pocos y su fecha pesa más que la de una tarea suelta
-    const all = Z.reminders.dueSoon().filter((i) => i.kind === 'project' || i.daysLeft >= 1);
-    const items = all.filter((i) => i.kind === 'project').concat(all.filter((i) => i.kind !== 'project'));
-    const days = Z.reminders.getSettings().daysBefore;
-    const enabled = Z.reminders.getSettings().enabled && Z.reminders.permission() === 'granted';
-
-    const rows = items.slice(0, 7).map((item) => {
-      const iso = D.toISO(D.addDays(D.today(), item.daysLeft));
-      const late = item.daysLeft < 0;
-      const isProject = item.kind === 'project';
-      return h(
-        'li',
-        { class: 'due-row' + (late ? ' is-overdue' : '') },
-        h('span', { class: 'due-row__mark', 'aria-hidden': 'true' }, icon(isProject ? 'flag' : 'check')),
-        h(
-          isProject ? 'a' : 'button',
-          isProject
-            ? { class: 'due-row__main', href: '#/proyectos/' + item.id }
-            : { class: 'due-row__main', type: 'button', onclick: () => Z.taskDialog.open({ id: item.id }) },
-          h('span', { class: 'due-row__title' }, isProject ? 'Proyecto «' + item.title + '»' : item.title),
-          h('span', { class: 'due-row__when' }, D.dueText(iso))
-        )
-      );
-    });
-
-    const hidden = items.length - rows.length;
-    const canNotify = Z.reminders.supported;
-
-    return h(
-      'section',
-      { class: 'panel', 'aria-labelledby': 'dash-due' },
-      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'dash-due' }, 'Vencen pronto'), h('span', { class: 'muted' }, 'próximos ' + days + ' días')),
-      rows.length
-        ? h('ul', { class: 'due-list' }, rows)
-        : C.emptyState('Nada por vencer', 'Las tareas y proyectos con fecha aparecen aquí con tiempo de sobra.'),
-      hidden > 0 ? h('a', { class: 'muted due-more', href: '#/tareas' }, 'y ' + hidden + ' más en Tareas') : null,
-      canNotify && !enabled
-        ? h(
-            'button',
-            { class: 'btn btn--subtle btn--sm due-notify', type: 'button', onclick: () => Z.settings.open({ focus: 'reminders' }) },
-            icon('clock'),
-            'Activar avisos'
-          )
-        : null
-    );
-  }
-
+  /** Inicio: los widgets que cada persona eligió, en el orden que eligió. */
   function render() {
     const s = store.get();
     const todayISO = D.todayISO();
     const items = store.itemsOnDate(todayISO);
     const overdue = store.overdue();
     const name = s.profile.name;
-    const pinned = store.sortedNotes().find((n) => n.pinned);
-    const pinnedColor = pinned ? store.noteColor(pinned) : null;
 
-    const todayBlock = h(
-      'section',
-      { 'aria-labelledby': 'dash-today' },
-      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'dash-today' }, 'Hoy'), h('span', { class: 'muted' }, capitalize(D.long(todayISO)))),
-      C.quickAdd({ key: 'quick-dashboard', placeholder: 'Añade una tarea para hoy', defaults: { date: todayISO } }),
-      items.length
-        ? C.taskList(items, { showDate: false })
-        : C.emptyState('Nada programado para hoy', 'Escribe arriba para añadir una tarea o mira lo que viene en el calendario.')
-    );
+    const widgets = Z.prefs
+      .home()
+      .filter((w) => w.show)
+      .map((w) => {
+        const node = Z.widgets.render(w.id);
+        if (node && w.wide) node.classList.add('widget--wide');
+        return node;
+      })
+      .filter(Boolean);
 
-    const overdueBlock = overdue.length
-      ? h(
-          'section',
-          { 'aria-labelledby': 'dash-overdue' },
-          h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'dash-overdue' }, 'Atrasadas'), h('span', { class: 'muted' }, overdue.length + ' ' + plural(overdue.length, 'tarea', 'tareas'))),
-          C.taskList(overdue)
-        )
-      : null;
+    // Sin widgets visibles: o se ocultaron todos, o los que quedan no tienen nada que enseñar (p. ej. solo «Atrasadas»)
+    const nothingChosen = Z.prefs.home().every((w) => !w.show);
+    const empty = widgets.length
+      ? null
+      : C.emptyState(
+          nothingChosen ? 'Tu Inicio está vacío' : 'Por ahora no hay nada que mostrar',
+          nothingChosen ? 'Elige qué quieres ver aquí: tareas, calendario, notas, proyectos…' : 'Los widgets que elegiste aparecerán cuando tengan algo que enseñar.',
+          h('button', { class: 'btn btn--primary', type: 'button', id: 'home-empty-customize', onclick: () => Z.homeDialog.open() }, icon('sliders'), 'Personalizar Inicio')
+        );
 
     return h(
       'div',
@@ -202,34 +99,15 @@
       h(
         'header',
         { class: 'page-head' },
-        h('div', null, h('h1', null, D.greeting() + (name ? ', ' + name : '') + '.'), h('p', { class: 'page-head__lead' }, summary(items, overdue.length)))
-      ),
-      s.profile.welcomed ? null : welcome(),
-      h(
-        'div',
-        { class: 'dash' },
-        h('div', { class: 'dash__main' }, todayBlock, overdueBlock),
+        h('div', null, h('h1', null, D.greeting() + (name ? ', ' + name : '') + '.'), h('p', { class: 'page-head__lead' }, summary(items, overdue.length))),
         h(
           'div',
-          { class: 'dash__side' },
-          dueSoonPanel(),
-          h('section', { class: 'panel', 'aria-labelledby': 'dash-week' }, h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'dash-week' }, 'Esta semana'), h('a', { class: 'muted', href: '#/calendario' }, 'Abrir calendario')), weekStrip()),
-          h('section', { class: 'panel', 'aria-labelledby': 'dash-projects' }, h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'dash-projects' }, 'Proyectos')), projectLines()),
-          pinned
-            ? h(
-                'section',
-                { class: 'panel', 'aria-labelledby': 'dash-note' },
-                h('div', { class: 'section-head' }, h('h2', { class: 'section-title', id: 'dash-note' }, 'Nota fijada')),
-                h(
-                  'a',
-                  { class: 'pinned-note' + (pinnedColor ? ' has-color' : ''), href: '#/notas/' + pinned.id, style: pinnedColor ? { '--c': pinnedColor } : null },
-                  h('p', { class: 'pinned-note__title' }, pinned.title || 'Nota sin título'),
-                  h('p', { class: 'pinned-note__body' }, pinned.body)
-                )
-              )
-            : null
+          { class: 'page-head__actions' },
+          h('button', { class: 'btn btn--ghost', type: 'button', id: 'home-customize', onclick: () => Z.homeDialog.open() }, icon('sliders'), 'Personalizar')
         )
-      )
+      ),
+      s.profile.welcomed ? null : welcome(),
+      h('div', { class: 'dash' }, empty || h('div', { class: 'widgets' }, widgets))
     );
   }
 

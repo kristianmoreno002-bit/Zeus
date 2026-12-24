@@ -417,6 +417,22 @@
       )
     );
 
+    const palettes = Z.theme.palettes.map((p) =>
+      h(
+        'label',
+        { class: 'pal-card', 'data-pal': p.id },
+        h('input', { type: 'radio', name: 'st-palette', value: p.id, checked: Z.theme.getPalette() === p.id, 'aria-label': p.name, onchange: () => Z.theme.setPalette(p.id) }),
+        h('span', { class: 'pal-card__prev', 'aria-hidden': 'true' }, h('i', { class: 'pal-card__dot' })),
+        h('span', { class: 'pal-card__name', 'aria-hidden': 'true' }, p.name, icon('check'))
+      )
+    );
+    // Si el tema se cambia desde fuera (el botón de la barra) los controles de aquí se ponen al día
+    const onTheme = () => {
+      dlg.querySelectorAll('input[name="st-theme"]').forEach((r) => (r.checked = r.value === Z.theme.get()));
+      dlg.querySelectorAll('input[name="st-palette"]').forEach((r) => (r.checked = r.value === Z.theme.getPalette()));
+    };
+    document.addEventListener('zeus:theme', onTheme);
+
     const guide = Z.guide.block();
     const install = installBlock();
     const link = linkBlock(opts);
@@ -441,6 +457,20 @@
         h('div', { class: 'modal__head' }, h('h2', null, 'Ajustes'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Cerrar', onclick: () => dlg.close() }, icon('x'))),
         h('div', { class: 'field' }, h('label', { class: 'field__label', for: 'st-name' }, 'Tu nombre'), name),
         h('div', { class: 'field' }, h('span', { class: 'field__label', id: 'st-theme-label' }, 'Tema'), h('div', { class: 'segmented', role: 'radiogroup', 'aria-labelledby': 'st-theme-label' }, themes)),
+        h(
+          'div',
+          { class: 'field', id: 'st-look' },
+          h('span', { class: 'field__label', id: 'st-palette-label' }, 'Color de fondo'),
+          h('div', { class: 'pal-grid', role: 'radiogroup', 'aria-labelledby': 'st-palette-label' }, palettes),
+          h('p', { class: 'field__hint' }, 'Cada color tiene versión clara y oscura: se combina con el tema que elegiste arriba. Se guarda solo en este dispositivo.')
+        ),
+        h(
+          'div',
+          { class: 'field' },
+          h('span', { class: 'field__label' }, 'Inicio'),
+          h('div', { class: 'settings-row' }, h('button', { class: 'btn btn--subtle', type: 'button', id: 'st-home', onclick: () => Z.homeDialog.open() }, icon('sliders'), 'Personalizar Inicio')),
+          h('p', { class: 'field__hint' }, 'Elige qué widgets ves al abrir Zeus (tareas, notas, proyectos, calendario…) y en qué orden.')
+        ),
         guide.node,
         install.node,
         link.node,
@@ -461,6 +491,7 @@
           stopStore();
           document.removeEventListener('zeus:backup', onBackup);
           if (current === dlg) current = null;
+          document.removeEventListener('zeus:theme', onTheme);
           document.removeEventListener('zeus:pwa', onPwa);
           document.removeEventListener('zeus:reminders', onReminders);
         },
@@ -473,6 +504,14 @@
       const target = dlg.querySelector('#sy-offer') || dlg.querySelector('#sy-host') || dlg.querySelector('#st-link');
       if (target) {
         target.scrollIntoView({ block: 'start' });
+        if (target.focus) target.focus({ preventScroll: true });
+      }
+    }
+
+    if (opts.focus === 'look') {
+      const target = dlg.querySelector('input[name="st-palette"]:checked') || dlg.querySelector('#st-look');
+      if (target) {
+        target.scrollIntoView({ block: 'center' });
         if (target.focus) target.focus({ preventScroll: true });
       }
     }

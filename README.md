@@ -6,11 +6,11 @@ Es un sitio estático (HTML, CSS y JavaScript sin dependencias ni paso de compil
 
 ## Qué incluye
 
-- **Inicio**: lo de hoy, lo atrasado, la semana y un bloque «Vencen pronto».
+- **Inicio** hecho de **widgets que cada persona elige y ordena**: Hoy, Vencen pronto, Atrasadas, Esta semana, Calendario, Tareas, Proyectos y Notas.
 - **Calendario** mensual y semanal. Las tareas se arrastran de un día a otro; las fechas límite de los proyectos aparecen marcadas.
 - **Tareas** con filtros, prioridad, hora y estado. **Notas** con guardado automático, **categorías** personalizables (Trabajo, Casa, Estudio… o las tuyas) y colores.
 - **Proyectos** con tablero por estado. La **fecha límite es opcional**.
-- Búsqueda rápida (`Ctrl K`), tema claro y oscuro, y copias de seguridad en un archivo.
+- Búsqueda rápida (`Ctrl K`), tema claro y oscuro con **8 colores de fondo**, y copias de seguridad en un archivo.
 - **Aplicación instalable**, **modo sin conexión**, **avisos de vencimiento** y **vinculación entre dispositivos**.
 - **Guía de uso y avisos importantes** en Ajustes, con el estado de tu última copia de seguridad.
 - **Asistente** (botón abajo a la derecha): te dice qué tienes pendiente, qué es lo más urgente, lo de hoy, lo atrasado, tus proyectos, tus notas, tus copias y tus avisos.
@@ -93,11 +93,19 @@ El botón del chat (abajo a la derecha) abre un panel donde puedes escribir o el
 
 ## Notas: categorías y colores
 
-- Cada nota puede tener una **categoría** y, además, un **color propio** (en «Automático» usa el de su categoría). El color se ve como una barra en la lista, un borde de color arriba del editor y en la nota fijada de Inicio.
+- Cada nota puede tener una **categoría** y, además, un **color propio** (en «Automático» usa el de su categoría). El color se ve como una barra en la lista, un borde de color arriba del editor y en el widget «Notas» de Inicio.
 - Vienen de serie *Trabajo, Casa, Estudio, Personal e Ideas*, con ids fijos (`cat_trabajo`…) para que dos dispositivos reconozcan la misma categoría al vincularse. Con **Categorías** (sobre la lista) o **Editar categorías** (en la nota) se crean, renombran, recolorean y eliminan; eliminar una **no borra sus notas**. Hay un máximo de 30 categorías y no se repiten nombres.
 - Los chips sobre la lista filtran por categoría (y «Sin categoría» cuando hace falta). El buscador de notas también encuentra por el nombre de la categoría.
 - **Paleta de 20 colores** (`Z.config.colors` en `js/config.js`) compartida por proyectos, notas y categorías. Todos tienen contraste AA con texto blanco. Es una paleta cerrada a propósito: el valor termina en estilos CSS y así se valida contra la lista (un color de una copia manipulada se descarta). Los seis primeros no deben cambiar, hay datos guardados con ellos.
 - Datos: `state.categories = [{ id, name, color, modifiedAt }]` y cada nota guarda `categoryId` y `color`. El esquema pasa a **v3**; una copia antigua sin categorías se restaura con las de fábrica, y una lista vacía se respeta (si las borraste, no vuelven). Al vincular, las categorías se combinan igual que lo demás (gana la última modificación, los borrados dejan lápida de tipo `category`). Un dispositivo con la versión anterior **no conoce las categorías**: actualiza todos antes de vincularlos.
+
+## Apariencia, Inicio y widgets
+
+- **Color de fondo.** Ocho paletas (Tormenta —la de siempre—, Rubí, Atardecer, Bosque, Océano, Amatista, Rosa y Grafito), cada una con versión clara y oscura. El **modo** (automático, claro, oscuro) y la **paleta** son independientes; se eligen en Ajustes. `js/boot-theme.js` los aplica en el `<head>` antes de pintar (atributos `data-theme` y `data-palette` de `<html>`) y guarda `zeus:theme` y `zeus:palette`.
+- `css/themes.css` está **generado** por `tools/make-themes.js` (no se carga en el sitio; solo es una herramienta): a partir de un tono por paleta calcula los dos juegos de colores y **comprueba el contraste** (texto normal ≥ 4,5:1; la herramienta falla si algún par no lo cumple). Para cambiar o añadir una paleta, edita `PALETTES` en la herramienta, ejecuta `node tools/make-themes.js` y añade el `id` y el nombre a la lista de `js/boot-theme.js`. Los colores de proyectos, notas y categorías no cambian con la paleta.
+- **Inicio personalizable.** `Z.config.homeWidgets` (en `js/config.js`) es el catálogo de widgets; `js/widgets.js` los dibuja y `js/home-dialog.js` es el diálogo «Personalizar Inicio» (mostrar/ocultar, mover, normal/ancho, restablecer). La disposición se guarda en `zeus:ui:v1` (`js/prefs.js`), que ignora ids desconocidos y añade al final los widgets nuevos de versiones futuras. Las columnas dependen del ancho que queda junto al menú (consultas de contenedor), no de la pantalla.
+- **Preferencias por dispositivo.** La paleta y la disposición de Inicio **no** van en las copias de seguridad ni se comparten al vincular: cada pantalla puede tener la suya.
+- **Widgets en la pantalla de inicio del móvil o del PC: no es posible desde una web.** Android no tiene una API de widgets para sitios web o PWA. En Windows 11, Edge permite widgets para PWA, pero solo en el panel de Widgets de Windows, con plantillas *Adaptive Cards* (no HTML), un miembro `widgets` en el manifiesto y un service worker que responda a eventos de instalación y clic; no es lo que se pidió (pantalla de inicio) y funciona solo en Edge ([documentación de Microsoft](https://learn.microsoft.com/en-gb/microsoft-edge/progressive-web-apps-chromium/how-to/widgets)). Por eso Zeus ofrece los widgets dentro de la aplicación y, con la app instalada, accesos directos al mantener pulsado el icono (`shortcuts` del manifiesto: Nueva tarea, Calendario, Tareas y Notas). Un widget real de pantalla de inicio exigiría una app nativa.
 
 ## Tus datos
 
@@ -106,7 +114,7 @@ Se guardan en `localStorage` del navegador (clave `zeus:data:v1`); los avisos us
 - Borrar los datos del sitio desde el navegador borra Zeus. Descarga copias de vez en cuando.
 - **Copias de seguridad**: Ajustes → Tus datos → *Descargar copia*. Zeus recuerda cuándo fue la última (en una clave aparte, `zeus:backup:v1`, que no se comparte al vincular). Restaurar una copia **reemplaza** todo lo que hay.
 - **Único aviso: al salir.** Inicio no muestra ningún banner. Al intentar cerrar o recargar, Zeus pide confirmación (`beforeunload`) **solo si** hay cambios sin copiar **y** la última copia tiene 7 o más días (o nunca hubo copia y los datos tienen 3 o más días). Límites del navegador: el texto es genérico y no se puede cambiar ni añadirle un botón; solo sale si la página recibió antes un clic o una pulsación; y en teléfonos casi nunca funciona. Por eso, si eliges *Quedarte*, medio segundo después Zeus muestra un aviso pequeño con *Descargar copia*. En un teléfono con Zeus instalado y los avisos activados, al dejar la aplicación puede salir una notificación **silenciosa** (`tag: zeus-backup`, como mucho una cada 3 días) que abre Ajustes en «Tus datos» (ruta `#/copia`). Los umbrales son constantes al principio de `js/backup.js` (`EXIT_DAYS`, `FIRST_NUDGE_DAYS`, `PHONE_GAP_DAYS`). El estado de la última copia sigue visible en Ajustes y en el asistente.
-- **Guía de uso**: en Ajustes, con lo esencial siempre a la vista y una guía completa (qué puede borrar los datos, copias de seguridad, el aviso al salir, uso en varios dispositivos, avisos, categorías y colores, asistente, privacidad).
+- **Guía de uso**: en Ajustes, con lo esencial siempre a la vista y una guía completa (qué puede borrar los datos, copias de seguridad, el aviso al salir, uso en varios dispositivos, avisos, categorías y colores, apariencia e Inicio, asistente, privacidad).
 - En Ajustes puedes pedir al navegador que no limpie los datos si falta espacio (*Pedir protección*); instalar la aplicación suele conseguirlo.
 - Cada navegador y cada perfil tienen sus propios datos: lo guardado en Chrome no aparece en Firefox salvo que lo vincules o restaures una copia.
 
@@ -120,6 +128,7 @@ sw.js                      service worker: modo sin conexión y avisos en segund
 css/
   fonts.css                tipografías propias (@font-face)
   tokens.css               colores, tipografía, espacios, radios
+  themes.css               paletas de fondo (generado por tools/make-themes.js)
   base.css, layout.css     reinicio y estructura general
   components.css           botones, formularios, diálogos, vinculación
   views.css                cada vista
@@ -135,6 +144,9 @@ js/
   assistant-core.js        cerebro del asistente (reglas sobre los datos, sin DOM)
   assistant.js             botón flotante y panel de chat
   components.js            piezas de interfaz reutilizables
+  prefs.js                 preferencias de este dispositivo (disposición de Inicio)
+  widgets.js               los widgets de Inicio
+  home-dialog.js           diálogo «Personalizar Inicio»
   task-dialog.js, project-dialog.js, category-dialog.js, settings.js, palette.js
   qr.js                    dibujar y leer códigos QR
   sync.js, sync-panel.js   vinculación entre dispositivos
@@ -142,11 +154,12 @@ js/
   views/                   inicio, calendario, tareas, proyectos, notas
   vendor/                  qrcode-generator y jsQR (licencias en LICENSES.md)
 assets/                    iconos de la aplicación y tipografías (licencia OFL)
+tools/                     herramientas para quien edita el código (no se cargan en el sitio)
 ```
 
 ## Si cambias el código
 
-El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v6` → `zeus-v7`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
+El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v7` → `zeus-v8`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
 
 Para probarlo en local necesitas un servidor, porque los service workers no funcionan desde `file://`:
 
