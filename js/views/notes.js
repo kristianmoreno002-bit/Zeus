@@ -16,11 +16,14 @@
 
   const NONE = '__none'; // filtro «Sin categoría»
   const state = { query: '', cat: '' };
+  let wide = false; // «Ampliar»: el mapa o el dibujo ocupan todo el ancho (solo en pantallas grandes)
+  const isCanvasType = (t) => t === 'mapa' || t === 'dibujo';
   const isDesktop = () => window.matchMedia('(min-width: 861px)').matches;
 
   function noteItem(note, selectedId) {
     const color = store.noteColor(note);
     const cat = note.categoryId ? store.getCategory(note.categoryId) : null;
+    const kind = note.type && note.type !== 'texto' ? Z.noteTypes.info(note.type) : null;
     return h(
       'a',
       {
@@ -31,26 +34,72 @@
         'aria-current': note.id === selectedId ? 'true' : null,
       },
       h('span', { class: 'note-item__title' }, note.pinned ? icon('pin') : null, h('span', null, note.title || 'Nota sin título')),
-      note.body ? h('span', { class: 'note-item__excerpt' }, note.body) : null,
+      note.body ? h('span', { class: 'note-item__excerpt' }, note.body) : kind ? h('span', { class: 'note-item__excerpt' }, kind.name) : null,
       h(
         'span',
         { class: 'note-item__foot' },
+        kind ? h('span', { class: 'note-item__kind', title: kind.name }, icon(kind.icon), kind.name) : null,
         cat ? h('span', { class: 'note-item__cat' }, h('i', { class: 'dot', style: { '--c': cat.color }, 'aria-hidden': 'true' }), cat.name) : null,
         h('span', { class: 'note-item__when' }, D.stamp(note.updatedAt))
       )
     );
   }
 
-  function createNote() {
+  function createNote(type) {
     // Si hay una categoría elegida en el filtro, la nota nueva nace en ella
     const cat = state.cat && state.cat !== NONE ? store.getCategory(state.cat) : null;
-    const note = store.addNote({ categoryId: cat ? cat.id : null });
+    const note = store.addNote({ type: Z.noteTypes.has(type) ? type : 'texto', categoryId: cat ? cat.id : null });
     Z.router.go('/notas/' + note.id);
     // el editor se pinta en el siguiente ciclo; el foco va al título
     setTimeout(() => {
       const title = document.getElementById('note-title');
       if (title) title.focus();
     }, 60);
+  }
+
+  /** Diálogo para elegir qué tipo de nota crear. */
+  function chooseType() {
+    if (document.querySelector('.modal--types')) return;
+    const dlg = Z.ui.modal(
+      h(
+        'div',
+        { class: 'modal__body' },
+        h('div', { class: 'modal__head' }, h('h2', null, 'Nueva nota'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Cerrar', onclick: () => dlg.close() }, icon('x'))),
+        h('p', { class: 'modal__text' }, 'Elige cómo quieres apuntar. Cada tipo ayuda a pensar o a recordar de una forma distinta. El tipo se elige al crear la nota y no se puede cambiar después.'),
+        h(
+          'ul',
+          { class: 'type-list' },
+          Z.noteTypes.list.map((t) =>
+            h(
+              'li',
+              null,
+              h(
+                'button',
+                {
+                  class: 'type-card', type: 'button', 'data-type': t.id,
+                  onclick: () => {
+                    dlg.close();
+                    createNote(t.id);
+                  },
+                },
+                h('span', { class: 'type-card__icon', 'aria-hidden': 'true' }, icon(t.icon)),
+                h('span', { class: 'type-card__text' }, h('span', { class: 'type-card__name' }, t.name), h('span', { class: 'type-card__desc' }, t.description))
+              )
+            )
+          )
+        )
+      ),
+      { label: 'Elegir el tipo de nota', className: 'modal--types' }
+    );
+    return dlg;
+  }
+
+  /** Los dos botones para crear: texto directo, o elegir entre todos los tipos. */
+  function newButtons(withIds) {
+    return [
+      h('button', { class: 'btn btn--subtle', type: 'button', id: withIds ? 'note-types-btn' : null, onclick: chooseType }, icon('brush'), 'Nota artística'),
+      h('button', { class: 'btn btn--primary', type: 'button', id: withIds ? 'note-new-btn' : null, onclick: () => createNote('texto') }, icon('plus'), 'Nueva nota'),
+    ];
   }
 
   /** Texto de lo que significa el color de una nota, para el resumen del selector. */
@@ -94,6 +143,20 @@
     return { node, paint };
   }
 
+  function expandBtn() {
+    const btn = h('button', {
+      class: 'btn btn--ghost btn--sm note-expand', type: 'button', id: 'note-expand', 'aria-pressed': String(wide),
+      onclick: () => {
+        wide = !wide;
+        const notes = document.querySelector('.notes');
+        if (notes) notes.classList.toggle('is-wide', wide);
+        btn.setAttribute('aria-pressed', String(wide));
+        btn.lastChild.textContent = wide ? 'Reducir' : 'Ampliar';
+      },
+    }, icon('chevron-right'), h('span', null, wide ? 'Reducir' : 'Ampliar'));
+    return btn;
+  }
+
   function editor(note) {
     const stampEl = h('span', { class: 'spacer' }, 'Actualizada ' + D.stamp(note.updatedAt));
     const article = h('article', { class: 'note-editor' });
@@ -120,18 +183,32 @@
         touched();
       },
     });
-    const body = h(
-      'textarea',
-      {
-        class: 'note-editor__body', id: 'note-body', maxlength: 20000, 'aria-label': 'Contenido de la nota',
-        placeholder: 'Escribe lo que quieras recordar. Se guarda solo.',
-        oninput: () => {
-          store.updateNote(note.id, { body: body.value }, { silent: true });
+    const kind = note.type && note.type !== 'texto' ? Z.noteTypes.info(note.type) : null;
+    let body;
+    if (!kind) {
+      body = h(
+        'textarea',
+        {
+          class: 'note-editor__body', id: 'note-body', maxlength: 20000, 'aria-label': 'Contenido de la nota',
+          placeholder: 'Escribe lo que quieras recordar. Se guarda solo.',
+          oninput: () => {
+            store.updateNote(note.id, { body: body.value }, { silent: true });
+            touched();
+          },
+        },
+        note.body
+      );
+    } else {
+      // Los tipos artísticos pintan su propio editor; guardan todo su contenido con save(data)
+      const build = Z.noteEditors[note.type];
+      const api = {
+        save(data) {
+          store.updateNote(note.id, { data }, { silent: true });
           touched();
         },
-      },
-      note.body
-    );
+      };
+      body = h('div', { class: 'note-editor__art', 'data-kind': note.type }, build ? build(note, api) : h('p', { class: 'modal__text' }, 'Este tipo de nota no está disponible en esta versión de Zeus.'));
+    }
 
     const categories = store.get().categories;
     const catSelect = h(
@@ -157,6 +234,8 @@
       h(
         'div',
         { class: 'note-editor__meta' },
+        kind ? h('span', { class: 'note-kind', id: 'note-kind' }, icon(kind.icon), kind.name) : null,
+        isCanvasType(note.type) ? expandBtn() : null,
         h('label', { class: 'note-field', for: 'note-cat' }, h('span', null, 'Categoría'), catSelect),
         h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'note-manage-cats', onclick: () => Z.categoryDialog.open() }, icon('edit'), 'Editar categorías'),
         picker.node
@@ -282,7 +361,7 @@
     const placeholder = h(
       'div',
       { class: 'note-editor' },
-      Z.components.emptyState('Crea tu primera nota', 'Aquí puedes apuntar ideas, listas o cualquier cosa que quieras tener a mano.', h('button', { class: 'btn btn--primary', type: 'button', onclick: createNote }, icon('plus'), 'Nueva nota'))
+      Z.components.emptyState('Crea tu primera nota', 'Aquí puedes apuntar ideas, listas o cualquier cosa que quieras tener a mano, o armar un mapa conceptual, tarjetas de estudio y más.', h('div', { class: 'empty__actions' }, newButtons()))
     );
 
     return h(
@@ -292,11 +371,11 @@
         'header',
         { class: 'page-head' },
         h('div', null, h('h1', null, 'Notas')),
-        h('div', { class: 'page-head__actions' }, h('button', { class: 'btn btn--primary', type: 'button', onclick: createNote }, icon('plus'), 'Nueva nota'))
+        h('div', { class: 'page-head__actions' }, newButtons(true))
       ),
       h(
         'div',
-        { class: 'notes', 'data-mode': selected ? 'editor' : 'list' },
+        { class: 'notes' + (wide && selected && isCanvasType(selected.type) ? ' is-wide' : ''), 'data-mode': selected ? 'editor' : 'list' },
         h('div', { class: 'notes__list' }, search, filter, items),
         selected ? editor(selected) : placeholder
       )
@@ -304,5 +383,5 @@
   }
 
   Z.views = Z.views || {};
-  Z.views.notes = { nav: 'notas', title: 'Notas', render };
+  Z.views.notes = { nav: 'notas', title: 'Notas', render, chooseType, createNote };
 })();

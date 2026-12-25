@@ -236,14 +236,15 @@
             list.map((n) => {
               const color = store.noteColor(n);
               const cat = n.categoryId ? store.getCategory(n.categoryId) : null;
+              const kind = n.type && n.type !== 'texto' ? Z.noteTypes.info(n.type) : null;
               return h(
                 'li',
                 null,
                 h(
                   'a',
                   { class: 'mini-note' + (color ? ' has-color' : ''), href: '#/notas/' + n.id, style: color ? { '--c': color } : null },
-                  h('span', { class: 'mini-note__title' }, n.pinned ? icon('pin') : null, h('span', null, n.title || 'Nota sin título')),
-                  n.body ? h('span', { class: 'mini-note__body' }, n.body) : null,
+                  h('span', { class: 'mini-note__title' }, kind ? icon(kind.icon) : null, n.pinned ? icon('pin') : null, h('span', null, n.title || 'Nota sin título')),
+                  n.body ? h('span', { class: 'mini-note__body' }, n.body) : kind ? h('span', { class: 'mini-note__body' }, kind.name) : null,
                   cat ? h('span', { class: 'mini-note__cat' }, h('i', { class: 'dot', style: { '--c': cat.color }, 'aria-hidden': 'true' }), cat.name) : null
                 )
               );

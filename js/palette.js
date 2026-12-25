@@ -21,6 +21,7 @@
           Z.router.go('/notas/' + note.id);
         },
       },
+      { label: 'Nota artística (mapa, Cornell, tarjetas, dibujo)', icon: 'brush', kind: 'Acción', run: () => Z.views.notes.chooseType() },
       { label: 'Ir a Inicio', icon: 'home', kind: 'Ir a', run: go('/inicio') },
       { label: 'Ir a Calendario', icon: 'calendar', kind: 'Ir a', run: go('/calendario') },
       { label: 'Ir a Tareas', icon: 'tasks', kind: 'Ir a', run: go('/tareas') },
@@ -44,7 +45,7 @@
     const s = store.get();
     const results = [];
 
-    actions().filter((a) => matches(a.label)).slice(0, query ? 4 : 15).forEach((a) => results.push(a));
+    actions().filter((a) => matches(a.label)).slice(0, query ? 4 : 16).forEach((a) => results.push(a));
     if (!words.length) return results;
 
     s.tasks

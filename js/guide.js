@@ -101,6 +101,22 @@
       ],
     },
     {
+      id: 'artisticas',
+      title: 'Notas artísticas: mapas, Cornell, tarjetas y dibujo',
+      text: 'Además de la nota de texto, hay cuatro formas de apuntar pensadas para entender y recordar mejor.',
+      items: [
+        'Pulsa **«Nota artística»** (en Notas, o con Ctrl K) y elige el tipo. El tipo se decide **al crear** la nota y no se cambia después; si te equivocas, crea otra.',
+        '**Mapa conceptual:** «Añadir idea» crea una caja. Arrástrala, escribe su texto y dale color. Para unir dos ideas, elige una, pulsa «Conectar» y toca la otra (o usa «Conectar con…»); tocarlas de nuevo quita la unión. Cada idea nueva nace unida a la que tenías elegida. Hay un máximo de 60 ideas y 120 conexiones. En el ordenador, «Ampliar» agranda el lienzo; con teclado, las flechas mueven la idea elegida.',
+        '**Método Cornell:** tres zonas. Anota en «Apuntes» mientras estudias, escribe después las preguntas en «Palabras clave y preguntas» y termina con el «Resumen» con tus propias palabras. Cada zona admite hasta 6000 caracteres.',
+        '**Tarjetas de estudio:** una pregunta y su respuesta, hasta 200 por nota. «Estudiar hoy» te muestra las que toca repasar. Si respondes «La sabía», la tarjeta vuelve a los 3 días, luego a los 7, 14 y 30. Si respondes «No la sabía», vuelve al principio y se te pregunta otra vez hoy.',
+        '**Dibujo:** lápiz, borrador (toca un trazo para quitarlo), colores, tres grosores y «Deshacer». «Descargar PNG» guarda una imagen. Se guarda como líneas y no como foto, así que pesa poco (un dibujo lleno, unos 150 KB), pero tiene un tope: Zeus te avisa al acercarte y no deja pasar de ahí.',
+        'Estas notas se guardan **solo en este dispositivo**, entran en las copias de seguridad y se combinan al vincular dispositivos. Si dos dispositivos cambian la misma nota, gana la modificada más recientemente, **entera** (no se mezclan sus partes).',
+        'El buscador, el asistente y el widget «Notas» leen el texto de estas notas (ideas, apuntes, tarjetas). Un dibujo no tiene texto: aparece como «Dibujo».',
+        'El navegador da unos 5 MB para todo Zeus. Si algún día no cabe, Zeus te avisa de que no pudo guardar: descarga una copia y borra lo que ya no uses.',
+        '**Actualiza Zeus en todos tus dispositivos antes de vincularlos.** Una versión anterior solo ve el texto de estas notas y, si la edita, perdería el mapa, las tarjetas o el dibujo.',
+      ],
+    },
+    {
       id: 'apariencia',
       title: 'Apariencia, Inicio y widgets',
       text: 'Zeus se adapta a ti: eliges los colores y qué ves al abrirlo.',

@@ -386,6 +386,7 @@
     if (n.pinned) parts.push('Fijada');
     const cat = noteCategory(n);
     if (cat) parts.push(cat.name);
+    if (n.type && n.type !== 'texto' && Z.noteTypes) parts.push(Z.noteTypes.label(n.type));
     parts.push(D.stamp(n.updatedAt));
     const ex = excerpt(n.body, words);
     if (ex) parts.push(ex);

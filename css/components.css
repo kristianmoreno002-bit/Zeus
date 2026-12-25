@@ -1779,3 +1779,623 @@
 .pal-card:has(input:checked) .pal-card__name .icon {
   visibility: visible;
 }
+
+/* ==========================================================================
+   Notas artísticas: selector de tipo, Cornell, tarjetas, mapa y dibujo
+   ========================================================================== */
+
+.empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+
+.empty__actions .btn {
+  margin-top: 0;
+}
+
+/* ---------- Elegir el tipo de nota ---------- */
+
+.type-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: var(--s4) 0 var(--s2);
+}
+
+.type-card {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  width: 100%;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.type-card:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.type-card__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-m);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.type-card__icon .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.type-card__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.type-card__name {
+  font-weight: 700;
+}
+
+.type-card__desc {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+/* Etiqueta del tipo (lista y editor) */
+.note-item__kind,
+.note-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.note-kind {
+  padding: 3px var(--s3) 3px var(--s2);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.note-item__kind .icon,
+.note-kind .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.note-editor__art {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- Cornell ---------- */
+
+.cornell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+  grid-template-areas:
+    "cues notes"
+    "summary summary";
+  gap: var(--s3);
+}
+
+.cornell__box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface-3);
+}
+
+.cornell__box--cues {
+  grid-area: cues;
+  border-right: 3px solid var(--line-strong);
+}
+
+.cornell__box--notes {
+  grid-area: notes;
+}
+
+.cornell__box--summary {
+  grid-area: summary;
+  border-top: 3px solid var(--line-strong);
+}
+
+.cornell__label {
+  font-weight: 700;
+}
+
+.cornell__hint {
+  margin-bottom: var(--s2);
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.cornell__input {
+  width: 100%;
+  min-height: 9em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  resize: vertical;
+  field-sizing: content;
+}
+
+.cornell__box--summary .cornell__input {
+  min-height: 5em;
+}
+
+.cornell__input:focus-visible {
+  outline: none;
+}
+
+.cornell__box:has(.cornell__input:focus-visible) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+@media (max-width: 700px) {
+  .cornell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "cues"
+      "notes"
+      "summary";
+  }
+
+  .cornell__box--cues {
+    border-right: 1px solid var(--line);
+    border-bottom: 3px solid var(--line-strong);
+  }
+}
+
+/* ---------- Tarjetas de estudio ---------- */
+
+.cards__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-bottom: var(--s3);
+}
+
+.cards__summary {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.cards__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.cards__empty {
+  max-width: 54ch;
+  padding: var(--s4) 0;
+  color: var(--ink-2);
+}
+
+.cards__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.card-row {
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface-3);
+}
+
+.card-row__faces {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+}
+
+.card-row__face {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.cards__input {
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.cards__input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.card-row__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-top: var(--s2);
+}
+
+.cards__status {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 560px) {
+  .card-row__faces {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.study {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s4) 0;
+}
+
+.study:focus-visible {
+  outline: none;
+}
+
+.study__progress {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.study__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  width: min(100%, 560px);
+  min-height: 200px;
+  padding: var(--s6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l);
+  background: var(--surface-3);
+  box-shadow: var(--shadow-pop);
+}
+
+.study__side {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.study__text {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg, 1.3rem);
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.study__answer {
+  padding-top: var(--s3);
+  border-top: 1px dashed var(--line-strong);
+}
+
+.study__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s3);
+}
+
+.study__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg, 1.3rem);
+}
+
+.study__result {
+  font-weight: 700;
+}
+
+.study--done {
+  align-items: flex-start;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+/* ---------- Mapa conceptual ---------- */
+
+.mm__bar,
+.draw__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.mm__count {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.mm__status {
+  min-height: 1.4em;
+  margin: var(--s2) 0;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.mm__stage,
+.draw__stage {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface-3);
+}
+
+.mm__canvas,
+.draw__canvas {
+  display: block;
+  width: 100%;
+  min-width: 480px; /* más estrecho no se leería: en pantallas pequeñas el lienzo se desplaza hacia los lados */
+  height: auto;
+  aspect-ratio: 3 / 2;
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.draw__canvas {
+  min-width: 0;
+  aspect-ratio: 10 / 7;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.draw__canvas.is-erasing {
+  cursor: cell;
+}
+
+.mm__empty,
+.draw__hint {
+  fill: var(--ink-3);
+  font-size: 34px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.mm-link {
+  stroke: var(--line-strong);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+.mm-node {
+  cursor: grab;
+  touch-action: none; /* arrastrar una idea no debe desplazar la página; el resto del lienzo sí la deja moverse */
+}
+
+.mm-node:active {
+  cursor: grabbing;
+}
+
+.mm-node:focus {
+  outline: none;
+}
+
+.mm-node rect {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+  stroke-width: 3;
+}
+
+.mm-node text {
+  fill: var(--ink);
+  font-size: 26px;
+  font-weight: 600;
+  pointer-events: none;
+  user-select: none;
+}
+
+.mm-node.is-blank text {
+  fill: var(--ink-3);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.mm-node.has-color rect {
+  fill: var(--c);
+  stroke: var(--c);
+}
+
+.mm-node.has-color text {
+  fill: #fff;
+}
+
+.mm-node.is-selected rect {
+  stroke: var(--accent);
+  stroke-width: 6;
+}
+
+.mm-node.has-color.is-selected rect {
+  stroke: var(--ink);
+}
+
+.mm-node:focus-visible rect {
+  stroke: var(--focus);
+  stroke-width: 6;
+}
+
+.mm__canvas.is-connecting .mm-node {
+  cursor: crosshair;
+}
+
+.mm__panel {
+  margin-top: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface-3);
+}
+
+.mm__tip {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.mm__fields {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+
+.mm__fields .note-field {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.mm__fields .note-field > span:first-child {
+  min-width: 7.5em;
+  padding-top: 6px;
+}
+
+.mm__fields .input {
+  width: min(100%, 360px);
+}
+
+.mm__ties {
+  min-width: 0;
+}
+
+.mm__tielist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+.mm__tie {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 2px 2px 2px var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.mm__none {
+  margin-bottom: var(--s2);
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+/* ---------- Dibujo ---------- */
+
+.draw__bar {
+  margin-bottom: var(--s3);
+}
+
+.draw__bar--foot {
+  margin: var(--s3) 0 0;
+}
+
+.draw__stroke {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.draw__stroke.is-ink {
+  stroke: var(--ink);
+}
+
+.swatch--ink span {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.segmented__opt .draw__nib {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  padding: 5px 0;
+}
+
+.draw__nib i {
+  display: block;
+  width: var(--nib);
+  height: var(--nib);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.draw__usage {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.draw__usage.is-warn {
+  color: var(--danger, #b42318);
+  font-weight: 700;
+}
+
+/* Modo ancho: la lista de notas se oculta para dar todo el ancho al mapa o al dibujo */
+@media (min-width: 861px) {
+  .notes.is-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notes.is-wide .notes__list {
+    display: none;
+  }
+
+  .notes.is-wide .notes__back {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 860px) {
+  .note-expand {
+    display: none;
+  }
+}

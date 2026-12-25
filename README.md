@@ -9,6 +9,7 @@ Es un sitio estático (HTML, CSS y JavaScript sin dependencias ni paso de compil
 - **Inicio** hecho de **widgets que cada persona elige y ordena**: Hoy, Vencen pronto, Atrasadas, Esta semana, Calendario, Tareas, Proyectos y Notas.
 - **Calendario** mensual y semanal. Las tareas se arrastran de un día a otro; las fechas límite de los proyectos aparecen marcadas.
 - **Tareas** con filtros, prioridad, hora y estado. **Notas** con guardado automático, **categorías** personalizables (Trabajo, Casa, Estudio… o las tuyas) y colores.
+- **Notas artísticas**: además de la nota de texto, **mapa conceptual**, **método Cornell**, **tarjetas de estudio** (repaso espaciado) y **dibujo a mano alzada**, todo sin servidor.
 - **Proyectos** con tablero por estado. La **fecha límite es opcional**.
 - Búsqueda rápida (`Ctrl K`), tema claro y oscuro con **8 colores de fondo**, y copias de seguridad en un archivo.
 - **Aplicación instalable**, **modo sin conexión**, **avisos de vencimiento** y **vinculación entre dispositivos**.
@@ -99,6 +100,24 @@ El botón del chat (abajo a la derecha) abre un panel donde puedes escribir o el
 - **Paleta de 20 colores** (`Z.config.colors` en `js/config.js`) compartida por proyectos, notas y categorías. Todos tienen contraste AA con texto blanco. Es una paleta cerrada a propósito: el valor termina en estilos CSS y así se valida contra la lista (un color de una copia manipulada se descarta). Los seis primeros no deben cambiar, hay datos guardados con ellos.
 - Datos: `state.categories = [{ id, name, color, modifiedAt }]` y cada nota guarda `categoryId` y `color`. El esquema pasa a **v3**; una copia antigua sin categorías se restaura con las de fábrica, y una lista vacía se respeta (si las borraste, no vuelven). Al vincular, las categorías se combinan igual que lo demás (gana la última modificación, los borrados dejan lápida de tipo `category`). Un dispositivo con la versión anterior **no conoce las categorías**: actualiza todos antes de vincularlos.
 
+## Notas artísticas
+
+Una nota es de **texto** (la de siempre) o de un tipo artístico. El tipo se elige al crearla (botón *Nota artística*, o `Ctrl K`) y no se cambia después. Cada tipo es un editor en `js/editors/` que se registra en `Z.noteEditors`; `js/note-types.js` define los tipos, sus límites y la validación.
+
+| Tipo | Qué es | Datos (`note.data`) | Límites |
+|---|---|---|---|
+| `mapa` | Mapa conceptual: ideas arrastrables unidas por líneas (SVG, táctil y teclado) | `{ nodes:[{id,text,x,y,color}], links:[{from,to}] }` | 60 ideas, 120 conexiones, 80 caracteres por idea, lienzo de 1200×800 |
+| `cornell` | Apuntes, palabras clave y resumen | `{ cues, notes, summary }` | 6000 caracteres por zona |
+| `tarjetas` | Tarjetas de estudio con cajas de Leitner | `{ cards:[{id,front,back,box,due}] }` | 200 tarjetas, 300 caracteres por cara, 5 cajas (repaso a 1, 3, 7, 14 y 30 días) |
+| `dibujo` | Dibujo a mano alzada con lápiz y borrador | `{ strokes:[{c,w,p:[x,y,…]}] }` | 600 trazos, 20 000 puntos en total, lienzo de 1000×700 |
+
+- **`body` siempre se deriva de `data`** (`Z.noteTypes.toText`, máximo 20 000 caracteres): así la búsqueda, los extractos de la lista, el widget, el asistente y las versiones antiguas de Zeus siguen viendo un texto. Para `texto`, la nota no tiene `data`. Un dibujo no tiene texto (`body` vacío) y se muestra como «Dibujo».
+- **Validación**: `Z.noteTypes.normalize(type, data)` se ejecuta al cargar, restaurar una copia y combinar con otro dispositivo; descarta lo que no encaja (ids repetidos, conexiones a ideas que no existen, fechas imposibles, colores fuera de la paleta, coordenadas fuera del lienzo) y recorta a los límites. Un tipo desconocido se convierte en `texto`.
+- **Combinar dispositivos**: la nota se trata como una pieza (gana la modificada más recientemente, entera). Una versión anterior de Zeus no conoce `type` ni `data`: muestra el texto derivado y, si la edita, pierde el contenido artístico. Por eso la guía pide actualizar todos los dispositivos antes de vincular.
+- **Táctil**: en el mapa, `touch-action` no sirve en elementos internos de un SVG, así que el arrastre de una idea bloquea el desplazamiento en su `touchstart`; el resto del lienzo sí se desplaza. El lienzo de dibujo es el `<svg>` raíz y usa `touch-action: none`.
+- **Espacio**: los datos viven en el mismo `localStorage` (≈5 MB para todo Zeus). Un dibujo lleno ocupa unos 150 KB. Si no cabe, el almacén avisa («No se pudo guardar…»).
+- Las tarjetas guardan el estado del repaso (`box`, `due`) dentro de la nota; `Z.noteTypes.cards` es lógica pura (`due`, `answer`) que se prueba sin pantalla.
+
 ## Apariencia, Inicio y widgets
 
 - **Color de fondo.** Ocho paletas (Tormenta —la de siempre—, Rubí, Atardecer, Bosque, Océano, Amatista, Rosa y Grafito), cada una con versión clara y oscura. El **modo** (automático, claro, oscuro) y la **paleta** son independientes; se eligen en Ajustes. `js/boot-theme.js` los aplica en el `<head>` antes de pintar (atributos `data-theme` y `data-palette` de `<html>`) y guarda `zeus:theme` y `zeus:palette`.
@@ -114,7 +133,7 @@ Se guardan en `localStorage` del navegador (clave `zeus:data:v1`); los avisos us
 - Borrar los datos del sitio desde el navegador borra Zeus. Descarga copias de vez en cuando.
 - **Copias de seguridad**: Ajustes → Tus datos → *Descargar copia*. Zeus recuerda cuándo fue la última (en una clave aparte, `zeus:backup:v1`, que no se comparte al vincular). Restaurar una copia **reemplaza** todo lo que hay.
 - **Único aviso: al salir.** Inicio no muestra ningún banner. Al intentar cerrar o recargar, Zeus pide confirmación (`beforeunload`) **solo si** hay cambios sin copiar **y** la última copia tiene 7 o más días (o nunca hubo copia y los datos tienen 3 o más días). Límites del navegador: el texto es genérico y no se puede cambiar ni añadirle un botón; solo sale si la página recibió antes un clic o una pulsación; y en teléfonos casi nunca funciona. Por eso, si eliges *Quedarte*, medio segundo después Zeus muestra un aviso pequeño con *Descargar copia*. En un teléfono con Zeus instalado y los avisos activados, al dejar la aplicación puede salir una notificación **silenciosa** (`tag: zeus-backup`, como mucho una cada 3 días) que abre Ajustes en «Tus datos» (ruta `#/copia`). Los umbrales son constantes al principio de `js/backup.js` (`EXIT_DAYS`, `FIRST_NUDGE_DAYS`, `PHONE_GAP_DAYS`). El estado de la última copia sigue visible en Ajustes y en el asistente.
-- **Guía de uso**: en Ajustes, con lo esencial siempre a la vista y una guía completa (qué puede borrar los datos, copias de seguridad, el aviso al salir, uso en varios dispositivos, avisos, categorías y colores, apariencia e Inicio, asistente, privacidad).
+- **Guía de uso**: en Ajustes, con lo esencial siempre a la vista y una guía completa (qué puede borrar los datos, copias de seguridad, el aviso al salir, uso en varios dispositivos, avisos, categorías y colores, notas artísticas, apariencia e Inicio, asistente, privacidad).
 - En Ajustes puedes pedir al navegador que no limpie los datos si falta espacio (*Pedir protección*); instalar la aplicación suele conseguirlo.
 - Cada navegador y cada perfil tienen sus propios datos: lo guardado en Chrome no aparece en Firefox salvo que lo vincules o restaures una copia.
 
@@ -134,6 +153,7 @@ css/
   views.css                cada vista
 js/
   config.js, dates.js      constantes y utilidades de fechas
+  note-types.js            tipos de nota (mapa, Cornell, tarjetas, dibujo): límites, validación y texto
   ui.js                    h() para construir el DOM, diálogos y avisos
   store.js                 datos, guardado, copias y combinación entre dispositivos
   reminders-core.js        qué avisar (lo comparten la página y el service worker)
@@ -151,6 +171,7 @@ js/
   qr.js                    dibujar y leer códigos QR
   sync.js, sync-panel.js   vinculación entre dispositivos
   router.js, main.js       rutas por hash y arranque
+  editors/                 un editor por tipo de nota artística (map, cornell, cards, draw)
   views/                   inicio, calendario, tareas, proyectos, notas
   vendor/                  qrcode-generator y jsQR (licencias en LICENSES.md)
 assets/                    iconos de la aplicación y tipografías (licencia OFL)
@@ -159,7 +180,7 @@ tools/                     herramientas para quien edita el código (no se carga
 
 ## Si cambias el código
 
-El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v7` → `zeus-v8`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
+El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v8` → `zeus-v9`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
 
 Para probarlo en local necesitas un servidor, porque los service workers no funcionan desde `file://`:
 

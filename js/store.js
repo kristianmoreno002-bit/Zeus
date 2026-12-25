@@ -72,9 +72,12 @@
 
   function normalizeNote(n) {
     const updatedAt = num(n.updatedAt, Date.now());
-    return {
+    // Tipo de nota: texto (lo de siempre) o uno artístico, cuyo contenido valida Z.noteTypes
+    const type = Z.noteTypes.has(n.type) ? n.type : 'texto';
+    const note = {
       id: typeof n.id === 'string' && n.id ? n.id : uid('n'),
       title: text(n.title, 120),
+      type,
       body: text(n.body, 20000),
       pinned: n.pinned === true,
       // Que la categoría exista se comprueba en normalize() y al guardar; aquí solo la forma
@@ -83,6 +86,11 @@
       updatedAt,
       modifiedAt: num(n.modifiedAt, updatedAt),
     };
+    if (type !== 'texto') {
+      note.data = Z.noteTypes.normalize(type, n.data);
+      note.body = text(Z.noteTypes.toText(type, note.data), 20000); // siempre se deriva del contenido
+    }
+    return note;
   }
 
   function normalizeCategory(c) {
@@ -201,6 +209,19 @@
       ],
       notes: [
         { id: 'ej_n_1', title: 'Ideas para el portafolio', body: '- Una página de contacto simple\n- Un caso de estudio por proyecto\n- Probar el modo oscuro', pinned: true, categoryId: 'cat_ideas', updatedAt: now, modifiedAt: now },
+        { id: 'ej_n_3', title: 'Mapa: mi sitio personal', type: 'mapa', categoryId: 'cat_ideas', updatedAt: now - 7200000, modifiedAt: now - 7200000, data: { nodes: [
+          { id: 'a', text: 'Mi sitio personal', x: 600, y: 400, color: '#2f55d4' },
+          { id: 'b', text: 'Portafolio', x: 300, y: 230, color: null },
+          { id: 'c', text: 'Blog', x: 900, y: 230, color: null },
+          { id: 'd', text: 'Contacto', x: 300, y: 580, color: null },
+          { id: 'e', text: 'Modo oscuro', x: 900, y: 580, color: null },
+        ], links: [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }, { from: 'a', to: 'd' }, { from: 'a', to: 'e' }] } },
+        { id: 'ej_n_4', title: 'Inglés: vocabulario', type: 'tarjetas', categoryId: 'cat_estudio', updatedAt: now - 10800000, modifiedAt: now - 10800000, data: { cards: [
+          { id: 'c1', front: 'Deadline', back: 'Fecha límite', box: 1, due: null },
+          { id: 'c2', front: 'Schedule', back: 'Horario, programar', box: 1, due: null },
+          { id: 'c3', front: 'Reminder', back: 'Recordatorio', box: 1, due: null },
+          { id: 'c4', front: 'To postpone', back: 'Aplazar', box: 1, due: null },
+        ] } },
         { id: 'ej_n_2', title: 'Compras de la semana', body: 'Fruta\nPan\nCafé\nPapel de cocina', pinned: false, categoryId: 'cat_casa', updatedAt: now - 3600000, modifiedAt: now - 3600000 },
       ],
     };
@@ -371,7 +392,7 @@
     const i = state.notes.findIndex((n) => n.id === id);
     if (i < 0) return null;
     const now = Date.now();
-    const touchesContent = 'title' in patch || 'body' in patch;
+    const touchesContent = 'title' in patch || 'body' in patch || 'data' in patch;
     const next = normalizeNote(Object.assign({}, state.notes[i], patch, { id, updatedAt: touchesContent ? now : state.notes[i].updatedAt, modifiedAt: now }));
     next.categoryId = categoryOrNull(next.categoryId);
     state.notes[i] = next;
