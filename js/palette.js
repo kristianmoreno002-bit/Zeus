@@ -27,6 +27,8 @@
       { label: 'Ir a Tareas', icon: 'tasks', kind: 'Ir a', run: go('/tareas') },
       { label: 'Ir a Proyectos', icon: 'folder', kind: 'Ir a', run: go('/proyectos') },
       { label: 'Ir a Notas', icon: 'note', kind: 'Ir a', run: go('/notas') },
+      { label: 'Ir a Libros', icon: 'book', kind: 'Ir a', run: go('/libros') },
+      { label: 'Nuevo libro', icon: 'book', kind: 'Acción', run: () => Z.bookDialog.open() },
       { label: 'Cambiar tema', icon: Z.theme.effective() === 'dark' ? 'sun' : 'moon', kind: 'Acción', run: () => Z.theme.toggle() },
       { label: 'Personalizar Inicio', icon: 'sliders', kind: 'Acción', run: () => Z.homeDialog.open() },
       { label: 'Cambiar el color de fondo', icon: 'sun', kind: 'Acción', run: () => Z.settings.open({ focus: 'look' }) },
@@ -45,7 +47,7 @@
     const s = store.get();
     const results = [];
 
-    actions().filter((a) => matches(a.label)).slice(0, query ? 4 : 16).forEach((a) => results.push(a));
+    actions().filter((a) => matches(a.label)).slice(0, query ? 4 : 20).forEach((a) => results.push(a));
     if (!words.length) return results;
 
     s.tasks
@@ -65,6 +67,9 @@
     );
     s.notes.filter((n) => matches(n.title + ' ' + n.body)).slice(0, 3).forEach((n) =>
       results.push({ label: n.title || 'Nota sin título', icon: 'note', kind: 'Nota', run: () => Z.router.go('/notas/' + n.id) })
+    );
+    s.books.filter((b) => matches(b.title + ' ' + b.author)).slice(0, 3).forEach((b) =>
+      results.push({ label: b.title || 'Libro sin título', icon: 'book', kind: 'Libro', run: () => Z.router.go('/libros/' + b.id) })
     );
     return results;
   }

@@ -15,7 +15,7 @@ try {
 }
 
 // Si cambias la lista de archivos de abajo, sube este número para que los dispositivos la actualicen.
-const CACHE = 'zeus-v8';
+const CACHE = 'zeus-v9';
 
 const PRECACHE = [
   './',
@@ -44,6 +44,7 @@ const PRECACHE = [
   'js/dates.js',
   'js/ui.js',
   'js/note-types.js',
+  'js/books-db.js',
   'js/store.js',
   'js/prefs.js',
   'js/backup.js',
@@ -59,6 +60,7 @@ const PRECACHE = [
   'js/task-dialog.js',
   'js/project-dialog.js',
   'js/category-dialog.js',
+  'js/book-dialog.js',
   'js/home-dialog.js',
   'js/guide.js',
   'js/settings.js',
@@ -73,6 +75,7 @@ const PRECACHE = [
   'js/views/tasks.js',
   'js/views/projects.js',
   'js/views/notes.js',
+  'js/views/books.js',
   'js/router.js',
   'js/main.js',
   'js/vendor/qrcode.js',

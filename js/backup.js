@@ -47,7 +47,7 @@
   /** Antigüedad (en días) de lo más viejo que hay guardado. */
   function dataAgeDays() {
     const s = Z.store.get();
-    const stamps = [].concat(s.tasks.map((t) => t.createdAt), s.projects.map((p) => p.createdAt), s.notes.map((n) => n.updatedAt)).filter((n) => typeof n === 'number');
+    const stamps = [].concat(s.tasks.map((t) => t.createdAt), s.projects.map((p) => p.createdAt), s.notes.map((n) => n.updatedAt), s.books.map((b) => b.createdAt)).filter((n) => typeof n === 'number');
     if (!stamps.length) return 0;
     return Math.floor((Date.now() - Math.min.apply(null, stamps)) / DAY);
   }
@@ -59,7 +59,7 @@
   function status() {
     const meta = read();
     const s = Z.store.get();
-    const hasData = s.tasks.length + s.projects.length + s.notes.length > 0;
+    const hasData = s.tasks.length + s.projects.length + s.notes.length + s.books.length > 0;
     const lastAt = typeof meta.lastAt === 'number' ? meta.lastAt : null;
     const days = lastAt === null ? null : Math.max(0, D.diffDays(D.todayISO(), D.toISO(new Date(lastAt))));
     let level = 'ok';
@@ -84,9 +84,16 @@
     notify();
   }
 
-  /** Descarga todos los datos en un archivo .json y recuerda la fecha. */
-  function download() {
-    const url = URL.createObjectURL(new Blob([Z.store.exportJSON()], { type: 'application/json' }));
+  /** Descarga todos los datos (con el texto de los libros) en un archivo .json y recuerda la fecha. */
+  async function download() {
+    let json;
+    try {
+      json = await Z.store.exportFull();
+    } catch (err) {
+      Z.ui.toast('No se pudo preparar la copia. Vuelve a intentarlo.', { timeout: 6000 });
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     const a = h('a', { href: url, download: 'zeus-copia-' + D.todayISO() + '.json' });
     document.body.appendChild(a);
     a.click();
@@ -110,6 +117,8 @@
       s.projects.map((p) => p.modifiedAt),
       s.notes.map((n) => n.modifiedAt),
       s.categories.map((c) => c.modifiedAt),
+      s.books.map((b) => b.modifiedAt),
+      s.chapters.map((c) => c.modifiedAt),
       s.deleted.map((d) => d.at),
       [read().changedAt]
     );

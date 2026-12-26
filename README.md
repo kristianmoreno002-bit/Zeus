@@ -10,6 +10,7 @@ Es un sitio estático (HTML, CSS y JavaScript sin dependencias ni paso de compil
 - **Calendario** mensual y semanal. Las tareas se arrastran de un día a otro; las fechas límite de los proyectos aparecen marcadas.
 - **Tareas** con filtros, prioridad, hora y estado. **Notas** con guardado automático, **categorías** personalizables (Trabajo, Casa, Estudio… o las tuyas) y colores.
 - **Notas artísticas**: además de la nota de texto, **mapa conceptual**, **método Cornell**, **tarjetas de estudio** (repaso espaciado) y **dibujo a mano alzada**, todo sin servidor.
+- **Libros**: una sección tipo procesador de texto para escribir textos largos por capítulos, con guardado automático, conteo de palabras y páginas, descarga en `.txt` e impresión o PDF.
 - **Proyectos** con tablero por estado. La **fecha límite es opcional**.
 - Búsqueda rápida (`Ctrl K`), tema claro y oscuro con **8 colores de fondo**, y copias de seguridad en un archivo.
 - **Aplicación instalable**, **modo sin conexión**, **avisos de vencimiento** y **vinculación entre dispositivos**.
@@ -118,6 +119,28 @@ Una nota es de **texto** (la de siempre) o de un tipo artístico. El tipo se eli
 - **Espacio**: los datos viven en el mismo `localStorage` (≈5 MB para todo Zeus). Un dibujo lleno ocupa unos 150 KB. Si no cabe, el almacén avisa («No se pudo guardar…»).
 - Las tarjetas guardan el estado del repaso (`box`, `due`) dentro de la nota; `Z.noteTypes.cards` es lógica pura (`due`, `answer`) que se prueba sin pantalla.
 
+## Libros
+
+Sección para escribir textos largos (una novela, un trabajo, un diario) en capítulos, con una hoja de aspecto de papel. Rutas: `/libros` (lista), `/libros/:id` (índice de capítulos) y `/libros/:id/:capítulo` (editor). En el móvil se ve una cosa a la vez (índice o editor); en el escritorio, las dos lado a lado.
+
+**Dónde viven los datos (diseño híbrido).** Una sola clave de `localStorage` no aguanta un libro (≈5 MB para todo Zeus), así que se reparte:
+
+- **Fichas** en el almacén de siempre (`zeus:data:v1`, esquema **v4**): `books = [{ id, title, author, color, createdAt, modifiedAt }]` y `chapters = [{ id, bookId, title, order, words, textAt, createdAt, modifiedAt }]`. Son pequeñas, y se combinan al vincular y se borran con lápida (`book`, `chapter`) como todo lo demás.
+- **Texto** de cada capítulo en **IndexedDB** (`zeus-books`, almacén `chapters`, registros `{ id, text }`), en `js/books-db.js` (`Z.booksDb`). Si IndexedDB no está disponible (algunos modos privados), cae a `localStorage` (`zeus:ch:<id>`) y se nota el límite de espacio.
+- `textAt` es la fecha del último cambio **del texto** (distinta de `modifiedAt`, que es la de la ficha: título u orden). Al combinar con otro dispositivo, el texto remoto solo pisa al local si su `textAt` es más reciente.
+
+**Límites** (`Z.booksDb.limits`): 50 libros, 300 capítulos por libro, 200 000 caracteres por capítulo y 300 palabras por página (solo para estimar páginas). Es **texto plano**: no hay formato (negrita, cursiva, imágenes).
+
+**Guardado.** El editor guarda 700 ms después de dejar de teclear y al cambiar de capítulo (`hashchange`), cerrar o cambiar de pestaña (`pagehide`, `visibilitychange`) y antes de una copia o de vincular (`store.onFlush`). Los guardados de un mismo capítulo van en cola, uno tras otro, y no repintan la pantalla.
+
+**Red de seguridad al salir.** Chrome descarta las escrituras a IndexedDB que empiezan en `pagehide` cuando se navega en la misma pestaña. Por eso, si hay texto sin guardar, se anota **de forma síncrona** un borrador en `localStorage` (`zeus:draft:<id>` = `{ t, text }`). Al abrir un capítulo, al arrancar y antes de una copia, se recupera si `draft.t > textAt` y se retira cuando un guardado posterior lo cubre. Es una mitigación, no una garantía: si el navegador se cierra de golpe mientras escribes, pueden perderse los últimos segundos.
+
+**Copias y vinculación.** Una copia (`exportFull`) y lo que se envía al vincular (`snapshotFull`) añaden `chapterTexts: { id: texto }` a los datos; restaurar (`importJSON`) escribe primero los textos en IndexedDB (en una sola transacción) y solo después aplica las fichas, así que si no caben no se cambia nada. Combinar (`mergeRemoteFull`) hace lo mismo con el texto más reciente de cada capítulo. El envío por el canal directo tiene un tope de unos 19 MB (`MAX_CHUNKS`): si el libro es mayor, Zeus lo dice y propone *Descargar copia* / *Restaurar copia*. Un dispositivo con una versión anterior **no conoce los libros** y los perdería al combinar: actualiza todos antes de vincular.
+
+**Borrar.** Quitar un libro o un capítulo borra la ficha y deja lápida, pero **conserva el texto** en IndexedDB para que *Deshacer* funcione. `purgeTexts()` elimina después (al arrancar y tras combinar) solo los textos de capítulos con lápida que ya no existen; nunca borra «lo que no esté en el estado», para que un estado dañado no se lleve los textos.
+
+**Salidas.** *Descargar texto* genera un `.txt` (título, autor y «Capítulo N. título»). *Imprimir o PDF* construye `#print-book` (portada y un capítulo por página) y llama a `window.print()`; con `@media print` solo se ve ese bloque. No hay `.docx`.
+
 ## Apariencia, Inicio y widgets
 
 - **Color de fondo.** Ocho paletas (Tormenta —la de siempre—, Rubí, Atardecer, Bosque, Océano, Amatista, Rosa y Grafito), cada una con versión clara y oscura. El **modo** (automático, claro, oscuro) y la **paleta** son independientes; se eligen en Ajustes. `js/boot-theme.js` los aplica en el `<head>` antes de pintar (atributos `data-theme` y `data-palette` de `<html>`) y guarda `zeus:theme` y `zeus:palette`.
@@ -128,12 +151,12 @@ Una nota es de **texto** (la de siempre) o de un tipo artístico. El tipo se eli
 
 ## Tus datos
 
-Se guardan en `localStorage` del navegador (clave `zeus:data:v1`); los avisos usan además una pequeña base IndexedDB para que el service worker pueda leerlos. Nada sale del dispositivo salvo cuando tú vinculas otro dispositivo o descargas una copia.
+Se guardan en `localStorage` del navegador (clave `zeus:data:v1`); el texto de los libros va en IndexedDB (ver *Libros*), y los avisos usan además una pequeña base IndexedDB para que el service worker pueda leerlos. Nada sale del dispositivo salvo cuando tú vinculas otro dispositivo o descargas una copia.
 
 - Borrar los datos del sitio desde el navegador borra Zeus. Descarga copias de vez en cuando.
 - **Copias de seguridad**: Ajustes → Tus datos → *Descargar copia*. Zeus recuerda cuándo fue la última (en una clave aparte, `zeus:backup:v1`, que no se comparte al vincular). Restaurar una copia **reemplaza** todo lo que hay.
 - **Único aviso: al salir.** Inicio no muestra ningún banner. Al intentar cerrar o recargar, Zeus pide confirmación (`beforeunload`) **solo si** hay cambios sin copiar **y** la última copia tiene 7 o más días (o nunca hubo copia y los datos tienen 3 o más días). Límites del navegador: el texto es genérico y no se puede cambiar ni añadirle un botón; solo sale si la página recibió antes un clic o una pulsación; y en teléfonos casi nunca funciona. Por eso, si eliges *Quedarte*, medio segundo después Zeus muestra un aviso pequeño con *Descargar copia*. En un teléfono con Zeus instalado y los avisos activados, al dejar la aplicación puede salir una notificación **silenciosa** (`tag: zeus-backup`, como mucho una cada 3 días) que abre Ajustes en «Tus datos» (ruta `#/copia`). Los umbrales son constantes al principio de `js/backup.js` (`EXIT_DAYS`, `FIRST_NUDGE_DAYS`, `PHONE_GAP_DAYS`). El estado de la última copia sigue visible en Ajustes y en el asistente.
-- **Guía de uso**: en Ajustes, con lo esencial siempre a la vista y una guía completa (qué puede borrar los datos, copias de seguridad, el aviso al salir, uso en varios dispositivos, avisos, categorías y colores, notas artísticas, apariencia e Inicio, asistente, privacidad).
+- **Guía de uso**: en Ajustes, con lo esencial siempre a la vista y una guía completa (qué puede borrar los datos, copias de seguridad, el aviso al salir, uso en varios dispositivos, avisos, categorías y colores, notas artísticas, libros, apariencia e Inicio, asistente, privacidad).
 - En Ajustes puedes pedir al navegador que no limpie los datos si falta espacio (*Pedir protección*); instalar la aplicación suele conseguirlo.
 - Cada navegador y cada perfil tienen sus propios datos: lo guardado en Chrome no aparece en Firefox salvo que lo vincules o restaures una copia.
 
@@ -154,6 +177,7 @@ css/
 js/
   config.js, dates.js      constantes y utilidades de fechas
   note-types.js            tipos de nota (mapa, Cornell, tarjetas, dibujo): límites, validación y texto
+  books-db.js              texto de los libros en IndexedDB (con respaldo en localStorage) y borradores
   ui.js                    h() para construir el DOM, diálogos y avisos
   store.js                 datos, guardado, copias y combinación entre dispositivos
   reminders-core.js        qué avisar (lo comparten la página y el service worker)
@@ -167,12 +191,12 @@ js/
   prefs.js                 preferencias de este dispositivo (disposición de Inicio)
   widgets.js               los widgets de Inicio
   home-dialog.js           diálogo «Personalizar Inicio»
-  task-dialog.js, project-dialog.js, category-dialog.js, settings.js, palette.js
+  task-dialog.js, project-dialog.js, category-dialog.js, book-dialog.js, settings.js, palette.js
   qr.js                    dibujar y leer códigos QR
   sync.js, sync-panel.js   vinculación entre dispositivos
   router.js, main.js       rutas por hash y arranque
   editors/                 un editor por tipo de nota artística (map, cornell, cards, draw)
-  views/                   inicio, calendario, tareas, proyectos, notas
+  views/                   inicio, calendario, tareas, proyectos, notas, libros
   vendor/                  qrcode-generator y jsQR (licencias en LICENSES.md)
 assets/                    iconos de la aplicación y tipografías (licencia OFL)
 tools/                     herramientas para quien edita el código (no se cargan en el sitio)
@@ -180,7 +204,7 @@ tools/                     herramientas para quien edita el código (no se carga
 
 ## Si cambias el código
 
-El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v8` → `zeus-v9`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
+El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v9` → `zeus-v10`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
 
 Para probarlo en local necesitas un servidor, porque los service workers no funcionan desde `file://`:
 

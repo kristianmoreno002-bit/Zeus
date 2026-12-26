@@ -17,7 +17,7 @@
   const PRIORITIES = ['alta', 'media', 'baja'];
   const STATUSES = ['todo', 'doing', 'done'];
   const TYPES = ['tarea', 'evento'];
-  const KINDS = ['task', 'project', 'note', 'category'];
+  const KINDS = ['task', 'project', 'note', 'category', 'book', 'chapter'];
   const PRIORITY_WEIGHT = { alta: 0, media: 1, baja: 2 };
   const TOMBSTONE_TTL = 90 * 86400000; // las lápidas se olvidan a los 90 días
   const MAX_CATEGORY_NAME = 30;
@@ -102,6 +102,35 @@
     };
   }
 
+  const BL = () => Z.booksDb.limits;
+
+  function normalizeBook(b) {
+    const createdAt = num(b.createdAt, Date.now());
+    return {
+      id: typeof b.id === 'string' && b.id ? b.id : uid('b'),
+      title: text(b.title, 120),
+      author: text(b.author, 80),
+      color: paletteColor(b.color) || COLORS[0],
+      createdAt,
+      modifiedAt: num(b.modifiedAt, createdAt),
+    };
+  }
+
+  /** La ficha de un capítulo (el texto está aparte, en IndexedDB). `textAt` dice cuándo se cambió el texto por última vez. */
+  function normalizeChapter(c) {
+    const createdAt = num(c.createdAt, Date.now());
+    return {
+      id: typeof c.id === 'string' && c.id ? c.id : uid('k'),
+      bookId: typeof c.bookId === 'string' ? c.bookId : '',
+      title: text(c.title, 120),
+      order: num(c.order, 0),
+      words: Math.max(0, Math.min(BL().chars, Math.round(num(c.words, 0)))),
+      textAt: num(c.textAt, 0),
+      createdAt,
+      modifiedAt: num(c.modifiedAt, createdAt),
+    };
+  }
+
   /** Las de fábrica llevan modifiedAt 0: cualquier cambio o borrado real las supera al combinar datos. */
   const defaultCategories = () => Z.config.defaultCategories.map((c) => normalizeCategory(Object.assign({}, c, { modifiedAt: 0 })));
 
@@ -123,6 +152,16 @@
     const categories = Array.isArray(data.categories) ? unique(data.categories, normalizeCategory) : defaultCategories();
     const categoryIds = new Set(categories.map((c) => c.id));
     const notes = unique(data.notes, normalizeNote).map((n) => (n.categoryId && !categoryIds.has(n.categoryId) ? Object.assign(n, { categoryId: null }) : n));
+    // Libros y capítulos: un capítulo sin libro no tiene dónde estar, y cada libro tiene un máximo
+    const books = unique(data.books, normalizeBook).slice(0, BL().books);
+    const bookIds = new Set(books.map((b) => b.id));
+    const perBook = new Map();
+    const chapters = unique(data.chapters, normalizeChapter).filter((c) => {
+      if (!bookIds.has(c.bookId)) return false;
+      const n = (perBook.get(c.bookId) || 0) + 1;
+      perBook.set(c.bookId, n);
+      return n <= BL().chapters;
+    });
     const seenTomb = new Set();
     const deleted = (Array.isArray(data.deleted) ? data.deleted : [])
       .filter((d) => d && typeof d.id === 'string' && KINDS.includes(d.kind) && typeof d.at === 'number' && isFinite(d.at))
@@ -130,12 +169,14 @@
       .filter((d) => !seenTomb.has(d.id) && seenTomb.add(d.id));
     const profile = data.profile && typeof data.profile === 'object' ? data.profile : {};
     return {
-      version: 3,
+      version: 4,
       profile: { name: text(profile.name, 40).trim(), welcomed: profile.welcomed === true },
       projects,
       tasks,
       notes,
       categories,
+      books,
+      chapters,
       deleted,
     };
   }
@@ -224,6 +265,15 @@
         ] } },
         { id: 'ej_n_2', title: 'Compras de la semana', body: 'Fruta\nPan\nCafé\nPapel de cocina', pinned: false, categoryId: 'cat_casa', updatedAt: now - 3600000, modifiedAt: now - 3600000 },
       ],
+      books: [{ id: 'ej_b_1', title: 'Mi primer libro', author: '', color: COLORS[2], createdAt: now, modifiedAt: now }],
+      chapters: [
+        { id: 'ej_k_1', bookId: 'ej_b_1', title: 'Cómo empezar', order: 1000, createdAt: now, modifiedAt: now - 5400000 },
+        { id: 'ej_k_2', bookId: 'ej_b_1', title: 'Un capítulo más', order: 2000, createdAt: now, modifiedAt: now - 5400000 },
+      ],
+      chapterTexts: {
+        ej_k_1: 'Este es un libro de ejemplo. Cada capítulo es una hoja en la que puedes escribir todo lo que quieras: el texto se guarda solo.\n\nA la izquierda ves el índice. Con las flechas de cada capítulo cambias su orden, y con «Capítulo nuevo» añades otro.\n\nCuando termines, descarga el libro como texto o imprímelo para guardarlo en PDF.',
+        ej_k_2: 'Aquí puedes seguir con la historia. Zeus cuenta las palabras y calcula cuántas páginas de libro serían.\n\nBorra este libro cuando quieras desde la lista de libros.',
+      },
     };
   }
 
@@ -484,6 +534,207 @@
     commit();
   }
 
+  /* ---------- Libros y capítulos ----------
+     Las fichas están en el estado; el texto de cada capítulo, en IndexedDB (books-db.js).
+     Al borrar se quita la ficha y se deja una lápida, pero el texto se conserva hasta el
+     siguiente arranque: así «Deshacer» recupera el capítulo con todo su texto. */
+
+  const getBook = (id) => state.books.find((b) => b.id === id) || null;
+  const getChapter = (id) => state.chapters.find((c) => c.id === id) || null;
+  const chaptersOf = (bookId) => state.chapters.filter((c) => c.bookId === bookId).sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+
+  /** Palabras y último cambio de un libro, para las tarjetas de la lista. */
+  function bookStats(bookId) {
+    const list = chaptersOf(bookId);
+    const words = list.reduce((n, c) => n + c.words, 0);
+    const last = list.reduce((m, c) => Math.max(m, c.modifiedAt), (getBook(bookId) || { modifiedAt: 0 }).modifiedAt);
+    return { chapters: list.length, words, pages: Z.booksDb.pagesOf(words), last };
+  }
+
+  const sortedBooks = () => state.books.slice().sort((a, b) => bookStats(b.id).last - bookStats(a.id).last);
+
+  /** Crea un libro con su primer capítulo, listo para escribir. Devuelve null si ya hay el máximo de libros. */
+  function addBook(data) {
+    if (state.books.length >= BL().books) return null;
+    const now = Date.now();
+    const book = normalizeBook(Object.assign({}, data, { id: undefined, createdAt: now, modifiedAt: now }));
+    state.books.push(book);
+    state.chapters.push(normalizeChapter({ bookId: book.id, title: '', order: 1000, createdAt: now, modifiedAt: now }));
+    commit();
+    return book;
+  }
+
+  function updateBook(id, patch, opts) {
+    const i = state.books.findIndex((b) => b.id === id);
+    if (i < 0) return null;
+    const prev = state.books[i];
+    state.books[i] = normalizeBook(Object.assign({}, prev, patch, { id, createdAt: prev.createdAt, modifiedAt: Date.now() }));
+    commit(opts);
+    return state.books[i];
+  }
+
+  /** Quita el libro y sus capítulos. Devuelve lo necesario para deshacer. */
+  function removeBook(id) {
+    const i = state.books.findIndex((b) => b.id === id);
+    if (i < 0) return null;
+    const book = state.books.splice(i, 1)[0];
+    const chapters = chaptersOf(id);
+    state.chapters = state.chapters.filter((c) => c.bookId !== id);
+    addTombstone(id, 'book');
+    chapters.forEach((c) => addTombstone(c.id, 'chapter'));
+    commit();
+    return { book, chapters };
+  }
+
+  function restoreBook(snap) {
+    if (!snap || !snap.book || getBook(snap.book.id) || state.books.length >= BL().books) return;
+    const now = Date.now();
+    clearTombstone(snap.book.id);
+    state.books.push(Object.assign(normalizeBook(snap.book), { modifiedAt: now }));
+    snap.chapters.forEach((c) => {
+      if (getChapter(c.id)) return;
+      clearTombstone(c.id);
+      state.chapters.push(Object.assign(normalizeChapter(c), { modifiedAt: now }));
+    });
+    commit();
+  }
+
+  /** Añade un capítulo al final del libro. Devuelve null si ya hay el máximo. */
+  function addChapter(bookId, data) {
+    if (!getBook(bookId)) return null;
+    const list = chaptersOf(bookId);
+    if (list.length >= BL().chapters) return null;
+    const now = Date.now();
+    const order = list.length ? list[list.length - 1].order + 1000 : 1000;
+    const chapter = normalizeChapter(Object.assign({}, data, { id: undefined, bookId, order, words: 0, textAt: 0, createdAt: now, modifiedAt: now }));
+    state.chapters.push(chapter);
+    commit();
+    return chapter;
+  }
+
+  /** Cambia el título (o el orden) de un capítulo. El texto se guarda con saveChapterText. */
+  function updateChapter(id, patch, opts) {
+    const i = state.chapters.findIndex((c) => c.id === id);
+    if (i < 0) return null;
+    const prev = state.chapters[i];
+    const allowed = {};
+    if ('title' in patch) allowed.title = patch.title;
+    if ('order' in patch) allowed.order = patch.order;
+    state.chapters[i] = normalizeChapter(Object.assign({}, prev, allowed, { id, bookId: prev.bookId, words: prev.words, textAt: prev.textAt, createdAt: prev.createdAt, modifiedAt: Date.now() }));
+    commit(opts);
+    return state.chapters[i];
+  }
+
+  /** Sube (-1) o baja (+1) un capítulo intercambiando su sitio con el vecino. */
+  function moveChapter(id, dir) {
+    const c = getChapter(id);
+    if (!c) return false;
+    const list = chaptersOf(c.bookId);
+    const i = list.findIndex((x) => x.id === id);
+    const j = i + (dir < 0 ? -1 : 1);
+    if (j < 0 || j >= list.length) return false;
+    const a = list[i];
+    const b = list[j];
+    // Si por algún motivo tienen el mismo número de orden, se renumera todo el libro
+    if (a.order === b.order) list.forEach((x, k) => (x.order = (k + 1) * 1000));
+    const now = Date.now();
+    const oa = a.order;
+    a.order = b.order;
+    b.order = oa;
+    a.modifiedAt = b.modifiedAt = now;
+    commit();
+    return true;
+  }
+
+  function removeChapter(id) {
+    const i = state.chapters.findIndex((c) => c.id === id);
+    if (i < 0) return null;
+    const chapter = state.chapters.splice(i, 1)[0];
+    addTombstone(id, 'chapter');
+    commit();
+    return chapter;
+  }
+
+  function restoreChapter(chapter) {
+    if (!chapter || getChapter(chapter.id) || !getBook(chapter.bookId)) return;
+    clearTombstone(chapter.id);
+    state.chapters.push(Object.assign(normalizeChapter(chapter), { modifiedAt: Date.now() }));
+    commit();
+  }
+
+  /** Texto de un capítulo ('' si todavía no tiene). */
+  async function getChapterText(id) {
+    const t = await Z.booksDb.get(id);
+    const draft = Z.booksDb.readDraft(id);
+    const c = getChapter(id);
+    if (draft && c) {
+      if (draft.t > c.textAt) {
+        // Quedó texto sin guardar de una salida brusca: se recupera y se guarda ahora
+        saveChapterText(id, draft.text).catch(() => {});
+        return draft.text.slice(0, BL().chars);
+      }
+      Z.booksDb.clearDraft(id);
+    }
+    return typeof t === 'string' ? t.slice(0, BL().chars) : '';
+  }
+
+  /** Recupera borradores de capítulos que quedaron sin guardar (cierre brusco) y limpia los que ya no hacen falta. */
+  async function recoverDrafts() {
+    for (const id of Z.booksDb.draftIds()) {
+      const draft = Z.booksDb.readDraft(id);
+      const c = getChapter(id);
+      if (draft && c && draft.t > c.textAt) {
+        try {
+          await saveChapterText(id, draft.text);
+        } catch (e) {
+          /* se reintentará al abrir el capítulo */
+        }
+      } else {
+        Z.booksDb.clearDraft(id);
+      }
+    }
+  }
+
+  const textChain = new Map(); // un guardado tras otro por capítulo, para que no se crucen
+
+  /**
+   * Guarda el texto de un capítulo y actualiza su ficha (palabras y fecha) sin repintar la pantalla.
+   * Resuelve cuando el texto ya está escrito; se rechaza si el navegador no pudo guardarlo.
+   */
+  function saveChapterText(id, content) {
+    const clean = typeof content === 'string' ? content.slice(0, BL().chars) : '';
+    const startedAt = Date.now();
+    const prev = textChain.get(id) || Promise.resolve();
+    const next = prev
+      .catch(() => {})
+      .then(() => {
+        if (!getChapter(id)) throw new Error('El capítulo ya no existe.');
+        return Z.booksDb.put(id, clean);
+      })
+      .then(() => {
+        const c = getChapter(id);
+        if (!c) return null;
+        const now = Date.now();
+        c.words = Z.booksDb.countWords(clean);
+        c.textAt = now;
+        c.modifiedAt = now;
+        commit({ silent: true });
+        // El borrador anotado antes de empezar este guardado ya no hace falta (uno posterior, sí)
+        const draft = Z.booksDb.readDraft(id);
+        if (draft && draft.t <= startedAt) Z.booksDb.clearDraft(id);
+        return c;
+      });
+    textChain.set(id, next);
+    return next;
+  }
+
+  /** Quita de IndexedDB los textos de capítulos borrados (los que tienen lápida y ya no existen). */
+  function purgeTexts() {
+    const alive = new Set(state.chapters.map((c) => c.id));
+    const ids = state.deleted.filter((d) => d.kind === 'chapter' && !alive.has(d.id)).map((d) => d.id);
+    return ids.length ? Z.booksDb.remove(ids) : Promise.resolve();
+  }
+
   /* ---------- Consultas ---------- */
 
   /** Orden de trabajo: fecha, hora (sin hora al final), prioridad y creación. */
@@ -549,11 +800,45 @@
     commit();
   }
 
+  /** Solo las fichas, sin el texto de los capítulos (los textos están en IndexedDB: ver exportFull). */
   const exportJSON = () => JSON.stringify(state, null, 2);
 
-  /** Lo que se envía a otro dispositivo vinculado. */
+  /** Lo que se envía a otro dispositivo vinculado, sin el texto de los capítulos. */
   const snapshot = () => JSON.parse(JSON.stringify(state));
 
+  // Quien esté escribiendo un capítulo registra aquí cómo guardar lo pendiente antes de una copia o de vincular
+  const flushHooks = new Set();
+  const onFlush = (fn) => flushHooks.add(fn);
+
+  /** Fichas más el texto de cada capítulo: es lo que contiene una copia de seguridad. */
+  async function fullData() {
+    await Promise.all(Array.from(flushHooks).map((fn) => fn()));
+    await recoverDrafts();
+    const out = snapshot();
+    out.chapterTexts = {};
+    if (state.chapters.length) {
+      const texts = await Z.booksDb.all();
+      state.chapters.forEach((c) => {
+        if (texts.has(c.id)) out.chapterTexts[c.id] = texts.get(c.id);
+      });
+    }
+    return out;
+  }
+
+  const exportFull = async () => JSON.stringify(await fullData(), null, 2);
+  const snapshotFull = async () => JSON.stringify(await fullData());
+
+  /** Textos que llegan de fuera (copia o dispositivo vinculado): solo cadenas con id válido, recortadas al máximo. */
+  function cleanTexts(raw) {
+    const out = new Map();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    Object.keys(raw).forEach((id) => {
+      if (typeof raw[id] === 'string' && id.length <= 40) out.set(id, raw[id].slice(0, BL().chars));
+    });
+    return out;
+  }
+
+  /** Restaura una copia. Los errores de formato se lanzan enseguida; devuelve una promesa que termina al guardar los textos. */
   function importJSON(raw) {
     let data;
     try {
@@ -564,14 +849,38 @@
     if (!data || typeof data !== 'object' || !Array.isArray(data.tasks)) {
       throw new Error('El archivo no es una copia válida de Zeus.');
     }
-    state = normalize(data);
-    state.profile.welcomed = true;
-    commit();
+    const incoming = normalize(data);
+    incoming.profile.welcomed = true;
+    const oldIds = state.chapters.map((c) => c.id);
+    const keep = new Set(incoming.chapters.map((c) => c.id));
+    const texts = cleanTexts(data.chapterTexts);
+    const entries = incoming.chapters.filter((c) => texts.has(c.id)).map((c) => ({ id: c.id, text: texts.get(c.id) }));
+    // Los capítulos cuyo texto viene en la copia se anotan con ese texto; los demás no tienen texto que enseñar
+    const written = new Set(entries.map((e) => e.id));
+    const current = new Map(state.chapters.map((c) => [c.id, c]));
+    incoming.chapters.forEach((c) => {
+      if (written.has(c.id)) {
+        c.words = Z.booksDb.countWords(texts.get(c.id));
+      } else if (!current.has(c.id)) {
+        c.words = 0;
+        c.textAt = 0;
+      }
+    });
+    const apply = () => {
+      state = incoming;
+      commit();
+      const stale = oldIds.filter((id) => !keep.has(id));
+      return stale.length ? Z.booksDb.remove(stale) : undefined;
+    };
+    // Sin textos que escribir todo es inmediato; con textos primero se escriben (todo o nada) y luego se cambia el estado
+    if (!entries.length) return Promise.resolve(apply());
+    return Z.booksDb.putMany(entries).then(apply);
   }
 
   function clearAll() {
     state = normalize({ profile: { name: state.profile.name, welcomed: true } });
     commit();
+    return Z.booksDb.clear();
   }
 
   /** Añade el contenido de ejemplo sin tocar lo que ya existe. */
@@ -585,7 +894,19 @@
       note.categoryId = categoryOrNull(note.categoryId); // si borraste esa categoría, la nota queda sin ella
       state.notes.push(note);
     });
+    const entries = [];
+    sample.books.forEach((b) => {
+      if (getBook(b.id) || state.books.length >= BL().books) return;
+      state.books.push(normalizeBook(b));
+      sample.chapters.filter((c) => c.bookId === b.id).forEach((c) => {
+        const text = sample.chapterTexts[c.id];
+        const chapter = normalizeChapter(Object.assign({}, c, { words: Z.booksDb.countWords(text), textAt: c.modifiedAt }));
+        state.chapters.push(chapter);
+        entries.push({ id: c.id, text });
+      });
+    });
     commit();
+    return Z.booksDb.putMany(entries).catch(() => {});
   }
 
   /**
@@ -593,12 +914,12 @@
    * Gana la versión modificada más recientemente; lo borrado después de su
    * última modificación se mantiene borrado. Devuelve un resumen por tipo.
    */
-  function mergeRemote(raw) {
+  function mergeRemote(raw, textInfo) {
     const remote = normalize(raw);
     // Un dispositivo con una versión anterior no envía categorías: no se tratan como «las de fábrica» del otro
     if (!raw || !Array.isArray(raw.categories)) remote.categories = [];
     const before = {};
-    const collections = ['tasks', 'projects', 'notes', 'categories'];
+    const collections = ['tasks', 'projects', 'notes', 'categories', 'books', 'chapters'];
     collections.forEach((c) => (before[c] = new Map(state[c].map((x) => [x.id, x.modifiedAt]))));
 
     const tombs = new Map();
@@ -619,6 +940,24 @@
       });
       state[c] = Array.from(merged.values());
     });
+
+    // Un capítulo cuyo libro ya no existe se va con él (y su texto se limpia después)
+    const bookIds = new Set(state.books.map((b) => b.id));
+    state.chapters = state.chapters.filter((c) => {
+      if (bookIds.has(c.bookId)) return true;
+      tombs.set(c.id, { id: c.id, kind: 'chapter', at: Date.now() });
+      return false;
+    });
+    // De cada capítulo se queda con el texto más reciente: su fecha y sus palabras no tienen por qué ser las de la ficha ganadora
+    if (textInfo) {
+      state.chapters.forEach((c) => {
+        const t = textInfo.get(c.id);
+        if (t) {
+          c.textAt = t.textAt;
+          c.words = t.words;
+        }
+      });
+    }
 
     // Una lápida solo se conserva si nada la ha superado y no ha caducado
     const alive = new Set([].concat(...collections.map((c) => state[c].map((x) => x.id))));
@@ -653,6 +992,33 @@
     return summary;
   }
 
+  /**
+   * Combina los datos de otro dispositivo, texto de los capítulos incluido. Primero escribe los textos
+   * que ganan (todo o nada) y solo después cambia las fichas, así un fallo no deja datos a medias.
+   */
+  async function mergeRemoteFull(raw) {
+    const remote = normalize(raw);
+    const texts = cleanTexts(raw && raw.chapterTexts);
+    const local = new Map(state.chapters.map((c) => [c.id, c]));
+    const info = new Map();
+    const entries = [];
+    remote.chapters.forEach((r) => {
+      const l = local.get(r.id);
+      if (texts.has(r.id) && (!l || r.textAt > l.textAt)) {
+        entries.push({ id: r.id, text: texts.get(r.id) });
+        info.set(r.id, { textAt: r.textAt, words: Z.booksDb.countWords(texts.get(r.id)) });
+      } else if (l) {
+        info.set(r.id, { textAt: l.textAt, words: l.words });
+      } else {
+        info.set(r.id, { textAt: 0, words: 0 });
+      }
+    });
+    await Z.booksDb.putMany(entries);
+    const summary = mergeRemote(raw, info);
+    purgeTexts();
+    return summary;
+  }
+
   Z.store = {
     get: () => state,
     subscribe(fn) {
@@ -664,6 +1030,15 @@
     getNote, addNote, updateNote, removeNote, restoreNote, sortedNotes,
     getCategory, addCategory, updateCategory, removeCategory, restoreCategory, noteColor,
     compareTasks, itemsOnDate, groupByDate, deadlinesByDate, overdue,
+    getBook, getChapter, chaptersOf, bookStats, sortedBooks, addBook, updateBook, removeBook, restoreBook,
+    addChapter, updateChapter, moveChapter, removeChapter, restoreChapter, getChapterText, saveChapterText, purgeTexts, recoverDrafts,
     setProfile, exportJSON, importJSON, clearAll, loadSample, snapshot, mergeRemote,
+    exportFull, snapshotFull, mergeRemoteFull, onFlush,
   };
+
+  // Al arrancar, se limpian los textos de capítulos que se borraron en una sesión anterior
+  setTimeout(() => {
+    purgeTexts();
+    recoverDrafts();
+  }, 1500);
 })();

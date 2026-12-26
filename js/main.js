@@ -14,6 +14,7 @@
     { id: 'tareas', label: 'Tareas', icon: 'tasks' },
     { id: 'proyectos', label: 'Proyectos', icon: 'folder' },
     { id: 'notas', label: 'Notas', icon: 'note' },
+    { id: 'libros', label: 'Libros', icon: 'book' },
   ];
 
   function renderNav() {

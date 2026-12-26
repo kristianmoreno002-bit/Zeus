@@ -170,6 +170,9 @@
     add('/proyectos/:id', Z.views.project);
     add('/notas', Z.views.notes);
     add('/notas/:id', Z.views.notes);
+    add('/libros', Z.views.books);
+    add('/libros/:id', Z.views.books);
+    add('/libros/:id/:chapter', Z.views.books);
     window.addEventListener('hashchange', () => render());
     render();
   }

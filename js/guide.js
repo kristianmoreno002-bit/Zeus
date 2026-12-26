@@ -48,7 +48,7 @@
         'Hazla **cada semana** si usas Zeus a diario, y como mínimo cada dos semanas.',
         'Hazla siempre antes de limpiar el navegador, borrar todo, restaurar otra copia, formatear o cambiar de equipo.',
         'Guárdala **fuera del navegador**: en una carpeta de tu computador, un USB, tu correo o tu nube. Lo ideal es tenerla en dos sitios.',
-        '«Restaurar copia» reemplaza todo lo que hay ahora en Zeus por el contenido del archivo. Una copia antigua, de antes de las categorías de notas, se restaura sin problema.',
+        '«Restaurar copia» reemplaza todo lo que hay ahora en Zeus por el contenido del archivo, libros incluidos. Una copia antigua, de antes de las categorías de notas o de los libros, se restaura sin problema.',
       ],
     },
     {
@@ -114,6 +114,23 @@
         'El buscador, el asistente y el widget «Notas» leen el texto de estas notas (ideas, apuntes, tarjetas). Un dibujo no tiene texto: aparece como «Dibujo».',
         'El navegador da unos 5 MB para todo Zeus. Si algún día no cabe, Zeus te avisa de que no pudo guardar: descarga una copia y borra lo que ya no uses.',
         '**Actualiza Zeus en todos tus dispositivos antes de vincularlos.** Una versión anterior solo ve el texto de estas notas y, si la edita, perdería el mapa, las tarjetas o el dibujo.',
+      ],
+    },
+    {
+      id: 'libros',
+      title: 'Libros: escribir en muchas páginas',
+      text: 'La sección «Libros» sirve para escribir textos largos, por capítulos, como en un procesador de texto: una novela, un trabajo de la universidad, un diario.',
+      items: [
+        'Pulsa **«Nuevo libro»** (en Libros, o con Ctrl K), ponle título y, si quieres, autor y color. Dentro, «Añadir capítulo» crea uno nuevo y puedes **subirlo o bajarlo** con las flechas del índice.',
+        'Escribes sobre una hoja y **se guarda solo**, unos instantes después de dejar de teclear. Debajo del título verás «Guardando…» y «Guardado». Al cambiar de capítulo o cerrar la pestaña también se guarda.',
+        'Zeus cuenta **palabras y páginas** de cada capítulo y del libro entero. Una página son 300 palabras: es una estimación, no la paginación exacta de Word.',
+        'Es **texto plano**: no hay negrita, cursiva, títulos ni imágenes. Se mantienen los párrafos y los saltos de línea.',
+        '**Descargar texto** guarda el libro entero en un archivo `.txt`. **Imprimir o PDF** abre la impresión con portada y cada capítulo en una página nueva; en el diálogo elige «Guardar como PDF».',
+        'Hay un máximo de **50 libros**, **300 capítulos por libro** y **200 000 caracteres por capítulo** (unas 33 000 palabras, más de 100 páginas). Un capítulo es una unidad de trabajo, no tienes que meter el libro en uno solo.',
+        'El texto se guarda en un almacén del navegador distinto al del resto de Zeus (IndexedDB), con mucho más espacio que los 5 MB de las notas. **Sigue siendo solo de este navegador**: se puede perder igual que lo demás, así que cuenta con las copias de seguridad.',
+        'Los libros **entran en las copias de seguridad** (el archivo `.json` pesa más cuanto más escribas) y **se combinan al vincular dispositivos**. Si dos dispositivos cambian el mismo capítulo, gana el cambio más reciente, entero. Un libro muy grande puede no caber en la vinculación: si Zeus te lo dice, usa «Descargar copia» y «Restaurar copia».',
+        'Al **borrar un libro o un capítulo** con texto, Zeus te pide confirmar y ofrece «Deshacer» durante unos segundos. Pasado ese momento, el texto no se recupera salvo desde una copia.',
+        '**Actualiza Zeus en todos tus dispositivos antes de vincularlos.** Una versión anterior no conoce los libros: los perdería de ese dispositivo y los capítulos no llegarían.',
       ],
     },
     {

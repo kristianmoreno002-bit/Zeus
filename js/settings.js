@@ -288,14 +288,14 @@
           confirmLabel: 'Restaurar',
           danger: true,
         })
-        .then((ok) => {
+        .then(async (ok) => {
           if (!ok) return;
           try {
-            store.importJSON(raw);
+            await store.importJSON(raw);
             Z.backup.mark(); // lo que hay ahora es exactamente lo que dice el archivo
             Z.ui.toast('Copia restaurada');
           } catch (err) {
-            Z.ui.toast(err.message);
+            Z.ui.toast(err && err.message && /copia válida/.test(err.message) ? err.message : 'No se pudo restaurar la copia: el navegador no pudo guardar todo. No se cambió nada.');
           }
         });
     }
@@ -305,7 +305,7 @@
         .confirm({
           title: 'Borrar todos los datos',
           message:
-            'Se eliminarán tus tareas, proyectos y notas de este dispositivo. Si vinculas después otro dispositivo que aún los tenga, volverán a aparecer. Descarga una copia antes si quieres conservarlos.',
+            'Se eliminarán tus tareas, proyectos, notas y libros de este dispositivo. Si vinculas después otro dispositivo que aún los tenga, volverán a aparecer. Descarga una copia antes si quieres conservarlos.',
           confirmLabel: 'Borrar todo',
           danger: true,
         })

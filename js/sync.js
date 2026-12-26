@@ -267,8 +267,11 @@
     }
 
     async function sendSnapshot() {
-      const text = JSON.stringify(store.snapshot());
+      const text = await store.snapshotFull();
       const total = Math.ceil(text.length / CHUNK) || 1;
+      if (total > MAX_CHUNKS) {
+        return fail('Tus datos son demasiado grandes para vincularlos (los libros ocupan mucho). Usa «Descargar copia» y «Restaurar copia».', 'size');
+      }
       const id = Math.random().toString(36).slice(2, 10);
       channel.bufferedAmountLowThreshold = 512 * 1024;
       for (let i = 0; i < total; i++) {
@@ -299,14 +302,18 @@
       }
       if (rx.count < rx.n) return;
 
-      let remote;
+      const parts = rx.parts;
+      rx = null;
+      applyRemote(parts.join(''));
+    }
+
+    async function applyRemote(json) {
       try {
-        remote = JSON.parse(rx.parts.join(''));
-        summary = store.mergeRemote(remote);
+        summary = await store.mergeRemoteFull(JSON.parse(json));
       } catch (err) {
         return fail('Los datos recibidos no son válidos, así que no se cambió nada.', 'data');
       }
-      rx = null;
+      if (closed) return;
       merged = true;
       send({ t: 'done' });
       maybeFinish();
