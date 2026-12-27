@@ -218,6 +218,20 @@
     }
   }
 
+  /** Texto de ejemplo con formato: así se ve de entrada lo que se puede hacer en un capítulo. */
+  function richSample() {
+    const r = (t, o) => Object.assign({ t, b: false, i: false, u: false, c: null, s: null, f: null }, o || {});
+    return Z.richText.serialize({
+      p: [
+        { r: [r('Cómo empezar', { b: true, s: 20, f: 'display' })] },
+        { r: [r('Este es un libro de ejemplo. Cada capítulo es una hoja en la que puedes escribir todo lo que quieras: el texto se guarda solo.')] },
+        { r: [r('Con la barra de arriba puedes poner '), r('negritas', { b: true }), r(', '), r('cursivas', { i: true }), r(' y '), r('subrayado', { u: true }), r(', cambiar el '), r('color', { c: '#c2410c' }), r(', el '), r('tamaño', { s: 16 }), r(' y el '), r('estilo de letra', { f: 'hand' }), r('.')] },
+        { r: [r('A la izquierda ves el índice. Con las flechas de cada capítulo cambias su orden, y con «Capítulo nuevo» añades otro.')] },
+        { r: [r('Cuando termines, descarga el libro (texto o Word) o imprímelo para guardarlo en PDF.')] },
+      ],
+    });
+  }
+
   /** Contenido de ejemplo, con fechas relativas a hoy. Los ids llevan "ej_" para no repetirse. */
   function sampleData() {
     const now = Date.now();
@@ -271,7 +285,7 @@
         { id: 'ej_k_2', bookId: 'ej_b_1', title: 'Un capítulo más', order: 2000, createdAt: now, modifiedAt: now - 5400000 },
       ],
       chapterTexts: {
-        ej_k_1: 'Este es un libro de ejemplo. Cada capítulo es una hoja en la que puedes escribir todo lo que quieras: el texto se guarda solo.\n\nA la izquierda ves el índice. Con las flechas de cada capítulo cambias su orden, y con «Capítulo nuevo» añades otro.\n\nCuando termines, descarga el libro como texto o imprímelo para guardarlo en PDF.',
+        ej_k_1: richSample(),
         ej_k_2: 'Aquí puedes seguir con la historia. Zeus cuenta las palabras y calcula cuántas páginas de libro serían.\n\nBorra este libro cuando quieras desde la lista de libros.',
       },
     };
@@ -671,11 +685,11 @@
       if (draft.t > c.textAt) {
         // Quedó texto sin guardar de una salida brusca: se recupera y se guarda ahora
         saveChapterText(id, draft.text).catch(() => {});
-        return draft.text.slice(0, BL().chars);
+        return Z.richText.clean(draft.text);
       }
       Z.booksDb.clearDraft(id);
     }
-    return typeof t === 'string' ? t.slice(0, BL().chars) : '';
+    return typeof t === 'string' ? Z.richText.clean(t) : '';
   }
 
   /** Recupera borradores de capítulos que quedaron sin guardar (cierre brusco) y limpia los que ya no hacen falta. */
@@ -702,7 +716,9 @@
    * Resuelve cuando el texto ya está escrito; se rechaza si el navegador no pudo guardarlo.
    */
   function saveChapterText(id, content) {
-    const clean = typeof content === 'string' ? content.slice(0, BL().chars) : '';
+    if (!Z.richText.fits(content)) return Promise.reject(new Error('El capítulo tiene demasiado formato para guardarlo.'));
+    // El editor ya vigila el máximo; el texto plano que llegara a pasarse se recorta aquí
+    const clean = typeof content !== 'string' ? '' : Z.richText.isRich(content) ? content : content.slice(0, BL().chars);
     const startedAt = Date.now();
     const prev = textChain.get(id) || Promise.resolve();
     const next = prev
@@ -715,7 +731,7 @@
         const c = getChapter(id);
         if (!c) return null;
         const now = Date.now();
-        c.words = Z.booksDb.countWords(clean);
+        c.words = Z.richText.words(clean);
         c.textAt = now;
         c.modifiedAt = now;
         commit({ silent: true });
@@ -833,7 +849,7 @@
     const out = new Map();
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     Object.keys(raw).forEach((id) => {
-      if (typeof raw[id] === 'string' && id.length <= 40) out.set(id, raw[id].slice(0, BL().chars));
+      if (typeof raw[id] === 'string' && id.length <= 40) out.set(id, Z.richText.clean(raw[id]));
     });
     return out;
   }
@@ -860,7 +876,7 @@
     const current = new Map(state.chapters.map((c) => [c.id, c]));
     incoming.chapters.forEach((c) => {
       if (written.has(c.id)) {
-        c.words = Z.booksDb.countWords(texts.get(c.id));
+        c.words = Z.richText.words(texts.get(c.id));
       } else if (!current.has(c.id)) {
         c.words = 0;
         c.textAt = 0;
@@ -900,7 +916,7 @@
       state.books.push(normalizeBook(b));
       sample.chapters.filter((c) => c.bookId === b.id).forEach((c) => {
         const text = sample.chapterTexts[c.id];
-        const chapter = normalizeChapter(Object.assign({}, c, { words: Z.booksDb.countWords(text), textAt: c.modifiedAt }));
+        const chapter = normalizeChapter(Object.assign({}, c, { words: Z.richText.words(text), textAt: c.modifiedAt }));
         state.chapters.push(chapter);
         entries.push({ id: c.id, text });
       });
@@ -1006,7 +1022,7 @@
       const l = local.get(r.id);
       if (texts.has(r.id) && (!l || r.textAt > l.textAt)) {
         entries.push({ id: r.id, text: texts.get(r.id) });
-        info.set(r.id, { textAt: r.textAt, words: Z.booksDb.countWords(texts.get(r.id)) });
+        info.set(r.id, { textAt: r.textAt, words: Z.richText.words(texts.get(r.id)) });
       } else if (l) {
         info.set(r.id, { textAt: l.textAt, words: l.words });
       } else {

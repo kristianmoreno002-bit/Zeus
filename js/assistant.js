@@ -51,6 +51,7 @@
     else if (name === 'open-guide') Z.guide.open();
     else if (name === 'open-reminders') Z.settings.open({ focus: 'reminders' });
     else if (name === 'open-notes') Z.router.go('/notas');
+    else if (name === 'open-books') Z.router.go('/libros');
   }
 
   function openItem(item) {
@@ -58,6 +59,8 @@
     if (item.kind === 'task') Z.taskDialog.open({ id: item.id });
     else if (item.kind === 'project') Z.router.go('/proyectos/' + item.id);
     else if (item.kind === 'note') Z.router.go('/notas/' + item.id);
+    else if (item.kind === 'book') Z.router.go('/libros/' + item.id);
+    else if (item.kind === 'chapter') Z.router.go('/libros/' + item.bookId + '/' + item.id);
   }
 
   function chipsNode(chips, onAsk) {

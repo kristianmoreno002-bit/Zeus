@@ -1,9 +1,13 @@
 /* ==========================================================================
    Zeus · editor de dibujo
-   Lienzo SVG: cada trazo se guarda como una lista de puntos (vectores), no como
-   imagen, así que es nítido a cualquier tamaño y ocupa poco. Hay un tope de trazos
-   y puntos (ver Z.noteTypes.limits.dibujo) para no llenar el almacenamiento.
-   Funciona con ratón, lápiz y dedo (eventos de puntero).
+   Lienzo SVG. Todo se guarda como vectores, no como imagen, así que es nítido a cualquier
+   tamaño y ocupa poco:
+     · trazos del lápiz: lista de puntos;
+     · formas (línea, flecha, rectángulo, óvalo…): también listas de puntos, cerradas y con
+       relleno opcional (ver Z.noteTypes.shapes);
+     · zonas pintadas con el balde: polígonos con huecos (ver Z.drawFill), debajo de los trazos.
+   Hay un tope de trazos y puntos (Z.noteTypes.limits.dibujo) para no llenar el almacenamiento.
+   Deshacer y Rehacer guardan copias del dibujo. Funciona con ratón, lápiz y dedo (eventos de puntero).
    ========================================================================== */
 (function () {
   'use strict';
@@ -15,28 +19,37 @@
   const MIN_STEP = 2; // un punto nuevo solo se guarda si está al menos a 2 unidades del anterior
   const INK = '#1b1f3a'; // la «tinta» en la imagen descargada (en pantalla sigue al tema)
   const WIDTH_NAMES = ['Fino', 'Medio', 'Grueso'];
-  const history = new Map(); // pila de «deshacer» por nota: sobrevive a un repintado de la vista
+  const undoHistory = new Map(); // pila de «deshacer» por nota: sobrevive a un repintado de la vista
+  const redoHistory = new Map(); // y la de «rehacer»
 
-  const pathOf = (p) => {
+  const pathOf = (p, closed) => {
     const pts = p.length === 2 ? p.concat(p) : p; // un toque suelto es un punto
     let d = 'M' + pts[0] + ' ' + pts[1];
     for (let i = 2; i < pts.length; i += 2) d += 'L' + pts[i] + ' ' + pts[i + 1];
-    return d;
+    return closed ? d + 'Z' : d;
   };
+
+  const hexToRgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+  const fillsOf = (data) => data.fills || (data.fills = []);
 
   Z.noteEditors.dibujo = function (note, api) {
     const L = Z.noteTypes.limits.dibujo;
     let data = JSON.parse(JSON.stringify(note.data));
-    const undoStack = history.get(note.id) || [];
-    history.set(note.id, undoStack);
-    const tool = { mode: 'pen', color: null, width: L.widths[1] };
+    const undoStack = undoHistory.get(note.id) || [];
+    const redoStack = redoHistory.get(note.id) || [];
+    undoHistory.set(note.id, undoStack);
+    redoHistory.set(note.id, redoStack);
+    const tool = { mode: 'pen', color: null, width: L.widths[1], shape: 'rect', filled: false };
     const els = new Map(); // trazo → su elemento
+    const fillEls = new Map(); // zona pintada → su elemento
 
     const canvas = document.createElementNS(NS, 'svg');
     canvas.setAttribute('class', 'draw__canvas');
     canvas.setAttribute('viewBox', '0 0 ' + L.w + ' ' + L.h);
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', 'Lienzo de dibujo');
+    const fillLayer = document.createElementNS(NS, 'g');
+    fillLayer.setAttribute('class', 'draw__fills');
     const layer = document.createElementNS(NS, 'g');
     layer.setAttribute('class', 'draw__strokes');
     const hint = document.createElementNS(NS, 'text');
@@ -45,46 +58,74 @@
     hint.setAttribute('y', L.h / 2);
     hint.setAttribute('text-anchor', 'middle');
     hint.textContent = 'Dibuja aquí con el dedo, el lápiz o el ratón';
-    canvas.append(hint, layer);
+    canvas.append(hint, fillLayer, layer);
 
+    const isEmpty = () => !data.strokes.length && !(data.fills && data.fills.length);
     const save = () => api.save(data);
-    function snapshot() {
-      undoStack.push(JSON.stringify(data));
+
+    /** Guarda el estado anterior para «Deshacer». Una acción nueva borra lo que se podía «Rehacer». */
+    function pushUndo(snap) {
+      undoStack.push(snap);
       if (undoStack.length > UNDO_LIMIT) undoStack.shift();
-      undoBtn.disabled = false;
+      redoStack.length = 0;
     }
 
     function strokeEl(s) {
       const el = document.createElementNS(NS, 'path');
-      el.setAttribute('d', pathOf(s.p));
+      el.setAttribute('d', pathOf(s.p, s.z));
       el.setAttribute('stroke-width', s.w);
       el.setAttribute('class', 'draw__stroke');
       if (s.c) el.setAttribute('stroke', s.c); // sin color: la tinta sigue al tema (CSS)
       else el.classList.add('is-ink');
+      if (s.z && s.f) {
+        if (s.f === 'ink') el.classList.add('is-fill-ink');
+        else el.style.fill = s.f;
+      }
+      return el;
+    }
+
+    function fillEl(f) {
+      const el = document.createElementNS(NS, 'path');
+      el.setAttribute('d', Z.drawFill.pathData(f.r));
+      el.setAttribute('fill-rule', 'evenodd');
+      el.setAttribute('class', 'draw__fill' + (f.c ? '' : ' is-ink'));
+      if (f.c) el.setAttribute('fill', f.c);
       return el;
     }
 
     function render() {
       els.clear();
+      fillEls.clear();
       layer.replaceChildren();
+      fillLayer.replaceChildren();
+      fillsOf(data).forEach((f) => {
+        const el = fillEl(f);
+        fillEls.set(f, el);
+        fillLayer.append(el);
+      });
       data.strokes.forEach((s) => {
         const el = strokeEl(s);
         els.set(s, el);
         layer.append(el);
       });
-      hint.style.display = data.strokes.length ? 'none' : '';
+      hint.style.display = isEmpty() ? '' : 'none';
       paintInfo();
     }
 
     function paintInfo() {
       const u = Z.noteTypes.drawingUsage(data);
-      clearBtn.disabled = !data.strokes.length;
-      exportBtn.disabled = !data.strokes.length;
+      clearBtn.disabled = isEmpty();
+      exportBtn.disabled = isEmpty();
       undoBtn.disabled = !undoStack.length;
+      redoBtn.disabled = !redoStack.length;
       const pct = Math.round(u.ratio * 100);
       usage.textContent = u.full ? 'El dibujo está lleno: borra trazos o crea otro dibujo.' : pct >= 60 ? 'Espacio del dibujo usado: ' + pct + ' %.' : '';
       usage.classList.toggle('is-warn', u.full || pct >= 85);
     }
+
+    const say = (text) => {
+      msg.textContent = text || '';
+    };
 
     function point(e) {
       const pt = canvas.createSVGPoint();
@@ -94,17 +135,20 @@
       return [Math.max(0, Math.min(L.w, Math.round(p.x))), Math.max(0, Math.min(L.h, Math.round(p.y)))];
     }
 
-    /* ---------- Dibujar y borrar ---------- */
+    /* ---------- Geometría de los trazos ---------- */
 
-    /** Distancia de un punto a un trazo (a su línea quebrada). */
+    /** Distancia de un punto a un trazo (a su línea quebrada; una forma cerrada incluye el lado que la cierra). */
     function distance(s, x, y) {
       const p = s.p.length === 2 ? s.p.concat(s.p) : s.p;
+      const end = s.z ? p.length : p.length - 2;
       let best = Infinity;
-      for (let i = 0; i + 3 < p.length; i += 2) {
+      for (let i = 0; i < end; i += 2) {
         const ax = p[i];
         const ay = p[i + 1];
-        const dx = p[i + 2] - ax;
-        const dy = p[i + 3] - ay;
+        const bx = p[(i + 2) % p.length];
+        const by = p[(i + 3) % p.length];
+        const dx = bx - ax;
+        const dy = by - ay;
         const len2 = dx * dx + dy * dy;
         const t = len2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;
         best = Math.min(best, Math.hypot(x - (ax + t * dx), y - (ay + t * dy)));
@@ -112,14 +156,17 @@
       return best;
     }
 
+    const insideShape = (s, x, y) => !!s.z && Z.drawFill.contains([s.p], x, y);
+
+    /* ---------- Dibujar, formas y borrar ---------- */
+
     let gesture = null;
 
+    /** Quita los trazos (y formas) cercanos al punto. Devuelve cuántos quitó. */
     function erase(x, y) {
-      const hit = data.strokes.filter((s) => distance(s, x, y) <= s.w / 2 + 12);
-      if (!hit.length) return;
-      if (!gesture.snap) {
-        gesture.snap = JSON.stringify(data);
-      }
+      const hit = data.strokes.filter((s) => distance(s, x, y) <= s.w / 2 + 12 || (s.f && insideShape(s, x, y)));
+      if (!hit.length) return 0;
+      if (!gesture.snap) gesture.snap = JSON.stringify(data);
       hit.forEach((s) => {
         const el = els.get(s);
         if (el) el.remove();
@@ -127,22 +174,122 @@
       });
       data.strokes = data.strokes.filter((s) => !hit.includes(s));
       gesture.changed = true;
+      return hit.length;
+    }
+
+    /** Quita la zona pintada que está bajo el punto (la de encima, si hay varias). Solo con un toque, no al arrastrar. */
+    function eraseFill(x, y) {
+      const list = fillsOf(data);
+      let hit = null;
+      for (let i = list.length - 1; i >= 0 && !hit; i--) if (Z.drawFill.contains(list[i].r, x, y)) hit = list[i];
+      if (!hit) return false;
+      if (!gesture.snap) gesture.snap = JSON.stringify(data);
+      const el = fillEls.get(hit);
+      if (el) el.remove();
+      fillEls.delete(hit);
+      data.fills = list.filter((f) => f !== hit);
+      gesture.changed = true;
+      return true;
+    }
+
+    /** Imagen del dibujo tal cual está (fondo blanco, tinta oscura) para que el balde encuentre las zonas. */
+    function rasterize() {
+      const c = document.createElement('canvas');
+      c.width = L.w;
+      c.height = L.h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      paintTo(ctx, data);
+      return ctx.getImageData(0, 0, L.w, L.h);
+    }
+
+    function bucket(x, y) {
+      say('');
+      // Una forma rellena que está encima: se le cambia el color en vez de pintar debajo
+      for (let i = data.strokes.length - 1; i >= 0; i--) {
+        const s = data.strokes[i];
+        if (s.z && s.f && insideShape(s, x, y)) {
+          const next = tool.color || 'ink';
+          if (s.f === next) {
+            say('Esa forma ya tiene ese color.');
+            return;
+          }
+          pushUndo(JSON.stringify(data));
+          s.f = next;
+          const el = els.get(s);
+          if (el) {
+            el.classList.toggle('is-fill-ink', next === 'ink');
+            el.style.fill = next === 'ink' ? '' : next;
+          }
+          save();
+          paintInfo();
+          return;
+        }
+      }
+      if (data.strokes.some((s) => distance(s, x, y) <= s.w / 2 + 1)) {
+        say('Toca dentro de una zona, no sobre la línea.');
+        return;
+      }
+      if (fillsOf(data).length >= L.fills) {
+        say('Ya hay muchas zonas pintadas. Borra alguna con el borrador o crea otro dibujo.');
+        return;
+      }
+      const img = rasterize();
+      const at = (y * L.w + x) * 4;
+      const target = tool.color ? hexToRgb(tool.color) : hexToRgb(INK);
+      if (Math.max(Math.abs(img.data[at] - target[0]), Math.abs(img.data[at + 1] - target[1]), Math.abs(img.data[at + 2] - target[2])) <= 8) {
+        say('Esa zona ya tiene ese color.');
+        return;
+      }
+      const found = Z.drawFill.flood(img, x, y);
+      if (!found) return;
+      const rings = Z.drawFill.rings(Z.drawFill.grow(found.mask, L.w, L.h), L.w, L.h, { points: L.fillPoints, rings: L.fillRings });
+      if (!rings) {
+        say('Esa zona es demasiado complicada para pintarla. Prueba con una más simple.');
+        return;
+      }
+      const fill = { c: tool.color, r: rings };
+      const candidate = { strokes: data.strokes, fills: fillsOf(data).concat([fill]) };
+      if (Z.noteTypes.drawingUsage(candidate).points > L.points) {
+        say('No cabe: el dibujo está casi lleno. Borra trazos o crea otro dibujo.');
+        return;
+      }
+      pushUndo(JSON.stringify(data));
+      fillsOf(data).push(fill);
+      const el = fillEl(fill);
+      fillEls.set(fill, el);
+      fillLayer.append(el);
+      hint.style.display = 'none';
+      save();
+      paintInfo();
     }
 
     canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
-      canvas.setPointerCapture(e.pointerId);
       const [x, y] = point(e);
+      if (tool.mode === 'bucket') {
+        bucket(x, y);
+        return;
+      }
+      canvas.setPointerCapture(e.pointerId);
+      say('');
       if (tool.mode === 'eraser') {
-        gesture = { mode: 'eraser', snap: null, changed: false };
-        erase(x, y);
+        gesture = { mode: 'eraser', snap: null, changed: false, x0: x, y0: y, moved: false, hitStroke: false };
+        gesture.hitStroke = erase(x, y) > 0;
         return;
       }
       const u = Z.noteTypes.drawingUsage(data);
       if (u.full) {
         paintInfo();
         gesture = null;
+        return;
+      }
+      if (tool.mode === 'shape') {
+        const preview = { c: tool.color, w: tool.width, p: [x, y, x, y] };
+        const el = strokeEl(preview);
+        layer.append(el);
+        hint.style.display = 'none';
+        gesture = { mode: 'shape', x0: x, y0: y, el, stroke: null, snap: JSON.stringify(data) };
         return;
       }
       const stroke = { c: tool.color, w: tool.width, p: [x, y] };
@@ -158,7 +305,26 @@
       (events.length ? events : [e]).forEach((ev) => {
         const [x, y] = point(ev);
         if (gesture.mode === 'eraser') {
+          if (Math.hypot(x - gesture.x0, y - gesture.y0) > 8) gesture.moved = true;
           erase(x, y);
+          return;
+        }
+        if (gesture.mode === 'shape') {
+          const shape = Z.noteTypes.shapes.points(tool.shape, gesture.x0, gesture.y0, x, y, tool.width);
+          if (!shape) {
+            gesture.stroke = null;
+            gesture.el.setAttribute('d', pathOf([gesture.x0, gesture.y0, gesture.x0, gesture.y0]));
+            return;
+          }
+          const stroke = { c: tool.color, w: tool.width, p: shape.p };
+          if (shape.closed) {
+            stroke.z = 1;
+            if (tool.filled) stroke.f = tool.color || 'ink';
+          }
+          gesture.stroke = stroke;
+          const next = strokeEl(stroke);
+          gesture.el.replaceWith(next);
+          gesture.el = next;
           return;
         }
         const p = gesture.stroke.p;
@@ -179,33 +345,39 @@
       const g = gesture;
       gesture = null;
       if (canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
-      if (e.type === 'pointercancel' && g.mode === 'pen') {
+      if (e.type === 'pointercancel' && (g.mode === 'pen' || g.mode === 'shape')) {
         g.el.remove();
-        hint.style.display = data.strokes.length ? 'none' : '';
+        hint.style.display = isEmpty() ? '' : 'none';
         return;
       }
       if (g.mode === 'eraser') {
+        gesture = g; // eraseFill usa el gesto en curso para guardar el estado anterior
+        if (!g.moved && !g.hitStroke) eraseFill(g.x0, g.y0);
+        gesture = null;
         if (g.changed) {
-          undoStack.push(g.snap);
-          if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+          pushUndo(g.snap);
           save();
-          hint.style.display = data.strokes.length ? 'none' : '';
+          hint.style.display = isEmpty() ? '' : 'none';
           paintInfo();
         }
         return;
       }
-      // Trazo terminado: entra si cabe; si no, se descarta y se avisa
+      if (g.mode === 'shape' && !g.stroke) {
+        g.el.remove(); // demasiado pequeña: no es una forma
+        hint.style.display = isEmpty() ? '' : 'none';
+        return;
+      }
+      // Trazo o forma terminados: entran si caben; si no, se descartan y se avisa
       const candidate = data.strokes.concat([g.stroke]);
-      const u = Z.noteTypes.drawingUsage({ strokes: candidate });
+      const u = Z.noteTypes.drawingUsage({ strokes: candidate, fills: data.fills });
       if (u.points > L.points || candidate.length > L.strokes) {
         g.el.remove();
-        hint.style.display = data.strokes.length ? 'none' : '';
+        hint.style.display = isEmpty() ? '' : 'none';
         usage.textContent = 'El dibujo está lleno: borra trazos o crea otro dibujo.';
         usage.classList.add('is-warn');
         return;
       }
-      undoStack.push(g.snap);
-      if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+      pushUndo(g.snap);
       data.strokes.push(g.stroke);
       els.set(g.stroke, g.el);
       save();
@@ -217,22 +389,26 @@
     /* ---------- Barra de herramientas ---------- */
 
     const usage = h('p', { class: 'draw__usage', id: 'draw-usage', role: 'status' });
+    const msg = h('p', { class: 'draw__msg', id: 'draw-msg', role: 'status' });
 
-    const modeBtn = (mode, label, ico) =>
-      h(
-        'button',
-        {
-          class: 'segmented__btn', type: 'button', 'data-mode': mode, 'aria-pressed': String(tool.mode === mode),
-          onclick: () => {
-            tool.mode = mode;
-            modes.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
-            canvas.classList.toggle('is-erasing', mode === 'eraser');
-          },
-        },
-        icon(ico),
-        ' ' + label
-      );
-    const modes = [modeBtn('pen', 'Lápiz', 'brush'), modeBtn('eraser', 'Borrador', 'eraser')];
+    const MODES = [
+      { mode: 'pen', label: 'Lápiz', ico: 'brush' },
+      { mode: 'shape', label: 'Formas', ico: 'shapes' },
+      { mode: 'bucket', label: 'Balde', ico: 'bucket' },
+      { mode: 'eraser', label: 'Borrador', ico: 'eraser' },
+    ];
+    function setMode(mode) {
+      tool.mode = mode;
+      modes.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+      canvas.classList.toggle('is-erasing', mode === 'eraser');
+      canvas.classList.toggle('is-bucket', mode === 'bucket');
+      shapeBar.hidden = mode !== 'shape';
+      widthBox.hidden = mode === 'bucket' || mode === 'eraser';
+      say('');
+    }
+    const modeBtn = (m) =>
+      h('button', { class: 'segmented__btn', type: 'button', 'data-mode': m.mode, 'aria-pressed': String(tool.mode === m.mode), title: m.label, onclick: () => setMode(m.mode) }, icon(m.ico), h('span', { class: 'draw__mode-label' }, m.label));
+    const modes = MODES.map(modeBtn);
 
     const colors = [{ hex: '', name: 'Tinta' }].concat(Z.config.colors.slice(0, 8)).map((c) =>
       h(
@@ -242,9 +418,8 @@
           type: 'radio', name: 'draw-color', value: c.hex, checked: (tool.color || '') === c.hex, 'aria-label': c.name,
           onchange: () => {
             tool.color = c.hex || null;
-            tool.mode = 'pen';
-            modes.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === 'pen')));
-            canvas.classList.remove('is-erasing');
+            // elegir un color vuelve al lápiz, salvo que se esté con una herramienta que también lo usa
+            if (tool.mode === 'eraser') setMode('pen');
           },
         }),
         h('span', null, icon('check'))
@@ -259,6 +434,47 @@
         h('span', { class: 'draw__nib', style: { '--nib': Math.min(14, w + 2) + 'px' }, title: WIDTH_NAMES[i] }, h('i'))
       )
     );
+    const widthBox = h('div', { class: 'segmented segmented--sm', role: 'radiogroup', 'aria-label': 'Grosor del trazo' }, widths);
+
+    /** Dibujo en miniatura de una forma, hecho con la misma geometría que la que se coloca. */
+    function shapeIcon(kind) {
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('class', 'icon draw__shape-ico');
+      svg.setAttribute('aria-hidden', 'true');
+      // el rectángulo y el óvalo se dibujan apaisados para distinguirlos del cuadrado y el círculo
+      const wide = kind === 'rect' || kind === 'ellipse';
+      const shape = Z.noteTypes.shapes.points(kind, wide ? 2 : 4, wide ? 7 : 4, wide ? 22 : 20, wide ? 17 : 20, 2);
+      const path = document.createElementNS(NS, 'path');
+      if (shape) path.setAttribute('d', pathOf(shape.p, shape.closed));
+      svg.append(path);
+      return svg;
+    }
+    const shapeBtns = Z.noteTypes.shapes.list.map((s) =>
+      h(
+        'label',
+        { class: 'segmented__opt draw__shape', title: s.name },
+        h('input', { type: 'radio', name: 'draw-shape', value: s.id, checked: s.id === tool.shape, 'aria-label': s.name, onchange: () => { tool.shape = s.id; } }),
+        h('span', null, shapeIcon(s.id))
+      )
+    );
+    const filledBtn = h(
+      'button',
+      {
+        class: 'btn btn--subtle btn--sm', type: 'button', id: 'draw-filled', 'aria-pressed': 'false',
+        onclick: () => {
+          tool.filled = !tool.filled;
+          filledBtn.setAttribute('aria-pressed', String(tool.filled));
+        },
+      },
+      'Con relleno'
+    );
+    const shapeBar = h(
+      'div',
+      { class: 'draw__bar draw__bar--shapes', id: 'draw-shapes', hidden: true },
+      h('div', { class: 'segmented segmented--sm draw__shapes', role: 'radiogroup', 'aria-label': 'Forma' }, shapeBtns),
+      filledBtn
+    );
 
     const undoBtn = h(
       'button',
@@ -267,6 +483,7 @@
         onclick: () => {
           const last = undoStack.pop();
           if (!last) return;
+          redoStack.push(JSON.stringify(data));
           data = JSON.parse(last);
           render();
           save();
@@ -275,14 +492,30 @@
       icon('undo'),
       'Deshacer'
     );
+    const redoBtn = h(
+      'button',
+      {
+        class: 'btn btn--ghost', type: 'button', id: 'draw-redo', disabled: true,
+        onclick: () => {
+          const next = redoStack.pop();
+          if (!next) return;
+          undoStack.push(JSON.stringify(data));
+          data = JSON.parse(next);
+          render();
+          save();
+        },
+      },
+      icon('redo'),
+      'Rehacer'
+    );
     const clearBtn = h(
       'button',
       {
         class: 'btn btn--ghost', type: 'button', id: 'draw-clear', disabled: true,
         onclick: async () => {
-          const ok = await Z.ui.confirm({ title: 'Borrar el dibujo', message: 'Se quitarán todos los trazos. Si te arrepientes, «Deshacer» los recupera.', confirmLabel: 'Borrar todo', danger: true });
+          const ok = await Z.ui.confirm({ title: 'Borrar el dibujo', message: 'Se quitará todo el dibujo. Si te arrepientes, «Deshacer» lo recupera.', confirmLabel: 'Borrar todo', danger: true });
           if (!ok) return;
-          snapshot();
+          pushUndo(JSON.stringify(data));
           data = { strokes: [] };
           render();
           save();
@@ -292,6 +525,32 @@
       'Borrar todo'
     );
 
+    /** Pinta el dibujo en un lienzo 2D: fondo blanco, zonas pintadas y luego trazos. */
+    function paintTo(ctx, d) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, L.w, L.h);
+      (d.fills || []).forEach((f) => {
+        ctx.fillStyle = f.c || INK;
+        ctx.fill(new Path2D(Z.drawFill.pathData(f.r)), 'evenodd');
+      });
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      d.strokes.forEach((s) => {
+        const p = s.p.length === 2 ? s.p.concat(s.p) : s.p;
+        ctx.beginPath();
+        ctx.moveTo(p[0], p[1]);
+        for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+        if (s.z) ctx.closePath();
+        if (s.z && s.f) {
+          ctx.fillStyle = s.f === 'ink' ? INK : s.f;
+          ctx.fill();
+        }
+        ctx.strokeStyle = s.c || INK;
+        ctx.lineWidth = s.w;
+        ctx.stroke();
+      });
+    }
+
     function exportPng() {
       const scale = 2;
       const c = document.createElement('canvas');
@@ -299,19 +558,7 @@
       c.height = L.h * scale;
       const ctx = c.getContext('2d');
       ctx.scale(scale, scale);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, L.w, L.h);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      data.strokes.forEach((s) => {
-        const p = s.p.length === 2 ? s.p.concat(s.p) : s.p;
-        ctx.strokeStyle = s.c || INK;
-        ctx.lineWidth = s.w;
-        ctx.beginPath();
-        ctx.moveTo(p[0], p[1]);
-        for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
-        ctx.stroke();
-      });
+      paintTo(ctx, data);
       const current = Z.store.getNote(note.id);
       const name = ((current && current.title) || 'dibujo').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'dibujo';
       c.toBlob((blob) => {
@@ -326,19 +573,36 @@
     }
     const exportBtn = h('button', { class: 'btn btn--ghost', type: 'button', id: 'draw-export', disabled: true, onclick: exportPng }, icon('download'), 'Descargar PNG');
 
-    render();
-    return h(
+    const root = h(
       'div',
       { class: 'draw' },
       h(
         'div',
         { class: 'draw__bar' },
-        h('div', { class: 'segmented', role: 'group', 'aria-label': 'Herramienta' }, modes),
-        h('div', { class: 'swatches swatches--sm', role: 'radiogroup', 'aria-label': 'Color del trazo' }, colors),
-        h('div', { class: 'segmented segmented--sm', role: 'radiogroup', 'aria-label': 'Grosor del trazo' }, widths)
+        h('div', { class: 'segmented draw__modes', role: 'group', 'aria-label': 'Herramienta' }, modes),
+        h('div', { class: 'swatches swatches--sm', role: 'radiogroup', 'aria-label': 'Color' }, colors),
+        widthBox
       ),
+      shapeBar,
       h('div', { class: 'draw__stage' }, canvas),
-      h('div', { class: 'draw__bar draw__bar--foot' }, undoBtn, clearBtn, exportBtn, usage)
+      msg,
+      h('div', { class: 'draw__bar draw__bar--foot' }, undoBtn, redoBtn, clearBtn, exportBtn, usage)
     );
+
+    // Ctrl+Z / Ctrl+Y (o Ctrl+Mayús+Z) cuando el foco está en la barra de herramientas
+    root.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        if (!undoBtn.disabled) undoBtn.click();
+      } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        if (!redoBtn.disabled) redoBtn.click();
+      }
+    });
+
+    render();
+    return root;
   };
 })();

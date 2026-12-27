@@ -14,6 +14,7 @@
   const store = Z.store;
   const D = Z.dates;
   const DB = Z.booksDb;
+  const RT = Z.richText;
 
   const SAVE_DELAY = 700;
   const isDesktop = () => window.matchMedia('(min-width: 861px)').matches;
@@ -32,15 +33,36 @@
 
   /* ---------- Guardado del capítulo abierto ---------- */
 
-  let session = null; // { id, text, dirty, timer, saving, paint }
+  let session = null; // { id, text, dirty, timer, saving, paint, editor, sel }
   let focusTitleOf = null; // capítulo recién creado: el foco va a su título
   let warned = false;
+
+  /** Pone al día s.text con lo que hay en la hoja (si la hoja ya no está en pantalla, queda lo último que se tenía). */
+  function snap(s) {
+    if (s.editor) {
+      const t = s.editor.string();
+      if (t !== null) s.text = t;
+    }
+    return s.text;
+  }
 
   function save(s) {
     clearTimeout(s.timer);
     s.timer = null;
     if (!store.getChapter(s.id)) {
       s.dirty = false;
+      return Promise.resolve();
+    }
+    snap(s);
+    if (!RT.fits(s.text)) {
+      // demasiado formato: no se pierde nada de lo escrito, pero no se puede guardar así
+      s.dirty = true;
+      if (s.paint) s.paint('big');
+      if (!warned) {
+        warned = true;
+        Z.ui.toast('El capítulo tiene demasiado formato para guardarlo. Quita colores o tamaños con «Quitar formato» o pasa parte a otro capítulo.', { timeout: 10000 });
+        setTimeout(() => (warned = false), 30000);
+      }
       return Promise.resolve();
     }
     s.dirty = false;
@@ -71,7 +93,10 @@
 
   /** Al salir o cambiar de pestaña: se anota el texto pendiente (síncrono, no se pierde) y se intenta guardar. */
   function leaving() {
-    if (session && session.dirty && typeof session.text === 'string') DB.saveDraft(session.id, session.text);
+    if (session && session.dirty) {
+      snap(session);
+      if (typeof session.text === 'string') DB.saveDraft(session.id, session.text);
+    }
     flush();
   }
 
@@ -136,33 +161,62 @@
     const parts = [bookName(book).toUpperCase()];
     if (book.author) parts.push(book.author);
     for (let i = 0; i < list.length; i++) {
-      parts.push('\n\n' + chapterHeading(list[i], i) + '\n\n' + (await store.getChapterText(list[i].id)).replace(/\s+$/, ''));
+      parts.push('\n\n' + chapterHeading(list[i], i) + '\n\n' + RT.plainOf(await store.getChapterText(list[i].id)).replace(/\s+$/, ''));
     }
     return parts.join('\n') + '\n';
   }
 
-  async function downloadBook(bookId) {
-    const book = store.getBook(bookId);
-    if (!book) return;
-    const text = await bookText(bookId);
-    const name = bookName(book).replace(/[^\p{L}\p{N} _.-]+/gu, '').trim().slice(0, 60) || 'libro';
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-    const a = h('a', { href: url, download: name + '.txt' });
+  const fileName = (book) => bookName(book).replace(/[^\p{L}\p{N} _.-]+/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'libro';
+
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: name });
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /** El libro como datos para el .docx: portada y capítulos con su formato. */
+  async function bookModel(bookId) {
+    const book = store.getBook(bookId);
+    if (!book) return null;
+    await flush();
+    const list = store.chaptersOf(bookId);
+    const chapters = [];
+    for (let i = 0; i < list.length; i++) {
+      chapters.push({ title: chapterHeading(list[i], i), doc: RT.parse(await store.getChapterText(list[i].id)) });
+    }
+    return { title: bookName(book), author: book.author, chapters };
+  }
+
+  const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  /** format: 'txt' (texto sin formato) o 'docx' (Word, con negritas, colores, tamaños y letras). */
+  async function downloadBook(bookId, format) {
+    const book = store.getBook(bookId);
+    if (!book) return;
+    if (format === 'docx') {
+      const model = await bookModel(bookId);
+      if (!model) return;
+      let bytes;
+      try {
+        bytes = Z.docx.build(model);
+      } catch (e) {
+        console.error(e);
+        Z.ui.toast('No se pudo crear el archivo de Word. Prueba con el texto o con Imprimir / PDF.');
+        return;
+      }
+      saveBlob(new Blob([bytes], { type: DOCX_TYPE }), fileName(book) + '.docx');
+      Z.ui.toast('Libro descargado como documento de Word');
+      return;
+    }
+    const text = await bookText(bookId);
+    saveBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), fileName(book) + '.txt');
     Z.ui.toast('Libro descargado como texto');
   }
 
-  const paragraphs = (text) =>
-    text
-      .split(/\n{2,}/)
-      .map((p) => p.trim())
-      .filter(Boolean)
-      .map((p) => h('p', null, p));
-
-  /** Prepara una versión del libro pensada para el papel (portada y un capítulo por página nueva). */
+  /** Prepara una versión del libro pensada para el papel (portada y un capítulo por página nueva), con el formato del texto. */
   async function buildPrint(bookId) {
     const book = store.getBook(bookId);
     if (!book) return null;
@@ -170,8 +224,9 @@
     const list = store.chaptersOf(bookId);
     const sections = [];
     for (let i = 0; i < list.length; i++) {
-      const text = await store.getChapterText(list[i].id);
-      sections.push(h('section', { class: 'print-chapter' }, h('h2', null, chapterHeading(list[i], i)), paragraphs(text)));
+      const body = h('div', { class: 'print-body' });
+      RT.render(RT.parse(await store.getChapterText(list[i].id)), body);
+      sections.push(h('section', { class: 'print-chapter' }, h('h2', null, chapterHeading(list[i], i)), body));
     }
     const root = h(
       'div',
@@ -261,7 +316,8 @@
         { class: 'book-actions' },
         h('button', { class: 'btn btn--primary btn--sm', type: 'button', id: 'book-add-chapter', onclick: () => newChapter(book) }, icon('plus'), 'Capítulo nuevo'),
         h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-edit', onclick: () => Z.bookDialog.open({ id: book.id }) }, icon('edit'), 'Editar libro'),
-        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-download', onclick: () => downloadBook(book.id) }, icon('download'), 'Descargar texto'),
+        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-download-docx', onclick: () => downloadBook(book.id, 'docx') }, icon('download'), 'Descargar Word (.docx)'),
+        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-download', onclick: () => downloadBook(book.id, 'txt') }, icon('download'), 'Descargar texto (.txt)'),
         h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-print', onclick: () => printBook(book.id) }, icon('print'), 'Imprimir o PDF')
       ),
       list.length
@@ -285,20 +341,24 @@
     const i = list.findIndex((c) => c.id === chapter.id);
     if (!session || session.id !== chapter.id) {
       flush();
-      session = { id: chapter.id, text: null, dirty: false, timer: null, saving: null, paint: null };
+      session = { id: chapter.id, text: null, dirty: false, timer: null, saving: null, paint: null, editor: null, sel: null };
+    } else if (session.editor && session.editor.surface.isConnected) {
+      // La pantalla se pinta de nuevo con este mismo capítulo abierto: se conserva lo escrito y dónde estaba el cursor
+      if (session.dirty) snap(session);
+      session.sel = document.activeElement === session.editor.surface ? session.editor.offsets() : null;
+      session.editor.destroy();
     }
     const s = session;
 
     const status = h('span', { class: 'chapter-status', id: 'chapter-status', 'aria-live': 'off' });
     const counts = h('span', { class: 'chapter-counts', id: 'chapter-counts' });
     const paint = (kind) => {
-      status.textContent = { saving: 'Guardando…', saved: 'Guardado', dirty: 'Sin guardar…', error: 'No se pudo guardar' }[kind] || '';
-      status.classList.toggle('is-error', kind === 'error');
+      status.textContent = { saving: 'Guardando…', saved: 'Guardado', dirty: 'Sin guardar…', error: 'No se pudo guardar', big: 'Demasiado formato para guardar' }[kind] || '';
+      status.classList.toggle('is-error', kind === 'error' || kind === 'big');
       if (kind === 'saved') refreshIndex(book.id, chapter.id);
     };
     s.paint = paint;
-    const count = (text) => {
-      const w = DB.countWords(text);
+    const showCount = (w) => {
       counts.textContent = wordsText(w) + ' · ' + pagesText(w);
     };
 
@@ -316,34 +376,52 @@
       },
     });
 
-    const ta = h('textarea', {
-      class: 'paper__text', id: 'chapter-text', maxlength: DB.limits.chars, spellcheck: true,
-      'aria-label': 'Texto del capítulo', placeholder: s.text === null ? 'Cargando el capítulo…' : 'Escribe aquí. Se guarda solo.',
-      disabled: s.text === null, 'data-focus-key': 'chapter-text', 'data-keep': 'chapter-text',
-      oninput: () => {
-        s.text = ta.value;
+    // Contar palabras recorre todo el texto: se hace un momento después de dejar de escribir
+    let countTimer = null;
+    const countSoon = () => {
+      clearTimeout(countTimer);
+      countTimer = setTimeout(() => {
+        if (editor.surface.isConnected) showCount(DB.countWords(editor.plain()));
+      }, 250);
+    };
+    let limitWarned = false;
+    const editor = Z.richEditor.create({
+      placeholder: s.text === null ? 'Cargando el capítulo…' : 'Escribe aquí. Se guarda solo.',
+      onInput: () => {
         s.dirty = true;
         paint('dirty');
-        count(s.text);
+        countSoon();
         clearTimeout(s.timer);
         s.timer = setTimeout(() => save(s), SAVE_DELAY);
       },
+      onLimit: () => {
+        if (limitWarned) return;
+        limitWarned = true;
+        setTimeout(() => (limitWarned = false), 8000);
+        Z.ui.toast('Este capítulo llegó al máximo de ' + nf(DB.limits.chars) + ' caracteres. Sigue en un capítulo nuevo.');
+      },
     });
+    s.editor = editor;
 
     const ready = (text) => {
-      ta.disabled = false;
-      ta.placeholder = 'Escribe aquí. Se guarda solo.';
-      if (ta.value !== text) ta.value = text;
-      count(text);
+      editor.load(text);
+      editor.surface.setAttribute('data-placeholder', 'Escribe aquí. Se guarda solo.');
+      editor.setEditable(true);
+      showCount(RT.words(text));
+      if (s.sel) {
+        editor.restoreOffsets(s.sel);
+        s.sel = null;
+        setTimeout(() => editor.restoreOffsets(null), 600);
+      }
     };
     if (s.text !== null) ready(s.text);
     else {
-      count('');
+      showCount(0);
       store.getChapterText(chapter.id).then((text) => {
         if (s.text === null) s.text = text;
-        if (session === s && ta.isConnected) {
+        if (session === s && editor.surface.isConnected) {
           ready(s.text);
-          if (isDesktop() && !s.text && focusTitleOf !== chapter.id) ta.focus();
+          if (isDesktop() && !RT.plainOf(s.text) && focusTitleOf !== chapter.id) editor.focus();
         }
       });
     }
@@ -362,7 +440,8 @@
         counts,
         status
       ),
-      h('div', { class: 'paper' }, h('p', { class: 'paper__kicker' }, 'Capítulo ' + (i + 1)), title, ta),
+      editor.toolbar,
+      h('div', { class: 'paper' }, h('p', { class: 'paper__kicker' }, 'Capítulo ' + (i + 1)), title, editor.surface),
       h(
         'div',
         { class: 'chapter-editor__foot' },

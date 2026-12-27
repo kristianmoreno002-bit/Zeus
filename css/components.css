@@ -1459,12 +1459,22 @@
   margin-top: 6px;
 }
 
-.msg-item[data-kind="project"]::after {
+.msg-item[data-kind="project"]::after,
+.msg-item[data-kind="book"]::after,
+.msg-item[data-kind="chapter"]::after {
   content: "Proyecto";
   margin-left: auto;
   color: var(--ink-3);
   font-size: var(--fs-xs);
   font-weight: 600;
+}
+
+.msg-item[data-kind="book"]::after {
+  content: "Libro";
+}
+
+.msg-item[data-kind="chapter"]::after {
+  content: "Capítulo";
 }
 
 .msg-item__title {
@@ -2377,6 +2387,87 @@
 .draw__usage.is-warn {
   color: var(--danger, #b42318);
   font-weight: 700;
+}
+
+/* Dibujo: formas, balde y rehacer */
+
+.draw__bar[hidden],
+.draw .segmented[hidden] {
+  display: none;
+}
+
+.draw__bar--shapes {
+  margin-bottom: var(--s3);
+}
+
+.draw__modes .segmented__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 520px) {
+  /* en el móvil solo los iconos (cada botón conserva su nombre para lectores de pantalla) */
+  .draw__mode-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .draw__modes {
+    width: 100%;
+  }
+
+  .draw__modes .segmented__btn {
+    position: relative;
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+.draw__shapes {
+  flex-wrap: wrap;
+}
+
+.draw__shape span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  padding: 4px 0;
+}
+
+.draw__shape-ico {
+  width: 20px;
+  height: 20px;
+}
+
+.draw__fill.is-ink,
+.draw__stroke.is-fill-ink {
+  fill: var(--ink);
+}
+
+.draw__fill {
+  stroke: none;
+}
+
+.draw__canvas.is-bucket {
+  cursor: copy;
+}
+
+.draw__msg {
+  min-height: 1.4em;
+  margin: var(--s2) 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+#draw-filled[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--focus);
 }
 
 /* Modo ancho: la lista de notas se oculta para dar todo el ancho al mapa o al dibujo */

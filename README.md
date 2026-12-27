@@ -9,8 +9,8 @@ Es un sitio estático (HTML, CSS y JavaScript sin dependencias ni paso de compil
 - **Inicio** hecho de **widgets que cada persona elige y ordena**: Hoy, Vencen pronto, Atrasadas, Esta semana, Calendario, Tareas, Proyectos y Notas.
 - **Calendario** mensual y semanal. Las tareas se arrastran de un día a otro; las fechas límite de los proyectos aparecen marcadas.
 - **Tareas** con filtros, prioridad, hora y estado. **Notas** con guardado automático, **categorías** personalizables (Trabajo, Casa, Estudio… o las tuyas) y colores.
-- **Notas artísticas**: además de la nota de texto, **mapa conceptual**, **método Cornell**, **tarjetas de estudio** (repaso espaciado) y **dibujo a mano alzada**, todo sin servidor.
-- **Libros**: una sección tipo procesador de texto para escribir textos largos por capítulos, con guardado automático, conteo de palabras y páginas, descarga en `.txt` e impresión o PDF.
+- **Notas artísticas**: además de la nota de texto, **mapa conceptual**, **método Cornell**, **tarjetas de estudio** (repaso espaciado) y **dibujo** (lápiz, formas geométricas, balde de pintura, borrador, deshacer y rehacer), todo sin servidor.
+- **Libros**: una sección tipo procesador de texto para escribir textos largos por capítulos, con guardado automático, **formato** (negrita, cursiva, subrayado, color, tamaño y tipo de letra), conteo de palabras y páginas, descarga en **Word (`.docx`)** y `.txt`, e impresión o PDF con formato.
 - **Proyectos** con tablero por estado. La **fecha límite es opcional**.
 - Búsqueda rápida (`Ctrl K`), tema claro y oscuro con **8 colores de fondo**, y copias de seguridad en un archivo.
 - **Aplicación instalable**, **modo sin conexión**, **avisos de vencimiento** y **vinculación entre dispositivos**.
@@ -85,11 +85,11 @@ Cosas que conviene saber:
 
 ## Asistente
 
-El botón del chat (abajo a la derecha) abre un panel donde puedes escribir o elegir una pregunta: *¿Qué tengo pendiente?*, *¿Qué es lo más urgente?*, *¿Qué tengo hoy?*, *Atrasadas*, *Vence pronto*, *Proyectos*, *Mis notas*, *¿Cómo voy?*, *Copia de seguridad*, *Avisos*, o «busca» y una palabra para encontrar algo por su nombre o contenido. La insignia del botón cuenta lo atrasado y lo de hoy y se actualiza en cuanto creas o cambias algo.
+El botón del chat (abajo a la derecha) abre un panel donde puedes escribir o elegir una pregunta: *¿Qué tengo pendiente?*, *¿Qué es lo más urgente?*, *¿Qué tengo hoy?*, *Atrasadas*, *Vence pronto*, *Proyectos*, *Mis notas*, *Mis libros*, *¿Cómo voy?*, *Copia de seguridad*, *Avisos*, o «busca» y una palabra para encontrar algo por su nombre o contenido. La insignia del botón cuenta lo atrasado y lo de hoy y se actualiza en cuanto creas o cambias algo.
 
-**No es una inteligencia artificial ni usa internet.** Reconoce de qué preguntas por palabras clave y responde calculando sobre los datos de este dispositivo (`js/assistant-core.js`), así que funciona sin conexión y no envía nada a ningún sitio. Entiende bastante bien las preguntas sobre tareas, proyectos, notas, copias y avisos, pero no mantiene una conversación libre. Por ahora solo consulta: para crear o cambiar cosas se usan los botones de la aplicación. El orden de «lo más urgente» sale de la fecha y la prioridad (las de prioridad alta pesan dos días más; las de prioridad baja, uno menos) y los proyectos con fecha pesan un día más que una tarea.
+**No es una inteligencia artificial ni usa internet.** Reconoce de qué preguntas por palabras clave y responde calculando sobre los datos de este dispositivo (`js/assistant-core.js`), así que funciona sin conexión y no envía nada a ningún sitio. Entiende bastante bien las preguntas sobre tareas, proyectos, notas, **libros** (busca en los títulos de libros y capítulos y en los autores, no en el texto de los capítulos: ese vive aparte, en IndexedDB, y se lee de forma asíncrona), copias y avisos, pero no mantiene una conversación libre. Por ahora solo consulta: para crear o cambiar cosas se usan los botones de la aplicación. El orden de «lo más urgente» sale de la fecha y la prioridad (las de prioridad alta pesan dos días más; las de prioridad baja, uno menos) y los proyectos con fecha pesan un día más que una tarea.
 
-**Siempre al día.** Cada respuesta se calcula en el momento con los datos actuales, así que lo que crees después de abrir Zeus aparece en la siguiente pregunta. Si al volver a abrir el panel hubo cambios (tareas, proyectos o notas nuevas, algo completado o editado, o un día nuevo), añade un resumen actualizado que empieza diciendo qué hay de nuevo.
+**Siempre al día.** Cada respuesta se calcula en el momento con los datos actuales, así que lo que crees después de abrir Zeus aparece en la siguiente pregunta. Si al volver a abrir el panel hubo cambios (tareas, proyectos, notas, libros o capítulos nuevos, algo completado o editado, o un día nuevo), añade un resumen actualizado que empieza diciendo qué hay de nuevo.
 
 **Notas.** Puede contarte cuántas notas tienes, mostrar las fijadas, las de hoy y esta semana o las de una categoría («notas fijadas», «notas de esta semana», «notas de trabajo»), y buscar por título, contenido o categoría («notas sobre portafolio», «busca factura en mis notas»), enseñando la línea donde aparece lo buscado. Solo las lee: no las resume ni las modifica.
 
@@ -110,13 +110,14 @@ Una nota es de **texto** (la de siempre) o de un tipo artístico. El tipo se eli
 | `mapa` | Mapa conceptual: ideas arrastrables unidas por líneas (SVG, táctil y teclado) | `{ nodes:[{id,text,x,y,color}], links:[{from,to}] }` | 60 ideas, 120 conexiones, 80 caracteres por idea, lienzo de 1200×800 |
 | `cornell` | Apuntes, palabras clave y resumen | `{ cues, notes, summary }` | 6000 caracteres por zona |
 | `tarjetas` | Tarjetas de estudio con cajas de Leitner | `{ cards:[{id,front,back,box,due}] }` | 200 tarjetas, 300 caracteres por cara, 5 cajas (repaso a 1, 3, 7, 14 y 30 días) |
-| `dibujo` | Dibujo a mano alzada con lápiz y borrador | `{ strokes:[{c,w,p:[x,y,…]}] }` | 600 trazos, 20 000 puntos en total, lienzo de 1000×700 |
+| `dibujo` | Dibujo con lápiz, formas, balde y borrador | `{ strokes:[{c,w,p:[x,y,…],z?,f?}], fills?:[{c,r:[[x,y,…],…]}] }` | 600 trazos, 100 zonas pintadas, 20 000 puntos en total (trazos y zonas), lienzo de 1000×700 |
 
 - **`body` siempre se deriva de `data`** (`Z.noteTypes.toText`, máximo 20 000 caracteres): así la búsqueda, los extractos de la lista, el widget, el asistente y las versiones antiguas de Zeus siguen viendo un texto. Para `texto`, la nota no tiene `data`. Un dibujo no tiene texto (`body` vacío) y se muestra como «Dibujo».
+- **Dibujo.** Un trazo con `z:1` es una **forma cerrada** (al menos 3 puntos) y puede llevar `f` (color de relleno de la paleta, o `'ink'` para rellenar con el color del trazo). `fills` son las **zonas del balde**: polígonos con regla par-impar (`r` = lista de anillos), que se pintan **debajo** de los trazos. Las formas (`Z.noteTypes.shapes`: línea, flecha, rectángulo, cuadrado, elipse, círculo, triángulo, rombo, pentágono, hexágono y estrella) se calculan al soltar el dedo a partir de los dos puntos del arrastre y se guardan como trazos normales. El balde (`js/editors/fill.js`, `Z.drawFill`, lógica pura) dibuja el lienzo a 1000×700 fuera de pantalla, hace un **relleno por inundación** de 4 vecinos (tolerancia 56 para suavizar los bordes), le suma 1 px para que el color llegue bajo la línea, recorre el contorno (`trace`), lo simplifica (`simplify`, Douglas-Peucker) y guarda los anillos. **Si el dibujo tiene un hueco, la inundación se derrama**: es lo esperado y se arregla con *Deshacer*. Deshacer y rehacer son pilas de instantáneas JSON por nota (`Ctrl+Z`, `Ctrl+Y` y `Ctrl+Mayús+Z`); una acción nueva vacía la pila de rehacer. Una versión anterior ignora `z`, `f` y `fills` y dibuja solo las líneas.
 - **Validación**: `Z.noteTypes.normalize(type, data)` se ejecuta al cargar, restaurar una copia y combinar con otro dispositivo; descarta lo que no encaja (ids repetidos, conexiones a ideas que no existen, fechas imposibles, colores fuera de la paleta, coordenadas fuera del lienzo) y recorta a los límites. Un tipo desconocido se convierte en `texto`.
 - **Combinar dispositivos**: la nota se trata como una pieza (gana la modificada más recientemente, entera). Una versión anterior de Zeus no conoce `type` ni `data`: muestra el texto derivado y, si la edita, pierde el contenido artístico. Por eso la guía pide actualizar todos los dispositivos antes de vincular.
 - **Táctil**: en el mapa, `touch-action` no sirve en elementos internos de un SVG, así que el arrastre de una idea bloquea el desplazamiento en su `touchstart`; el resto del lienzo sí se desplaza. El lienzo de dibujo es el `<svg>` raíz y usa `touch-action: none`.
-- **Espacio**: los datos viven en el mismo `localStorage` (≈5 MB para todo Zeus). Un dibujo lleno ocupa unos 150 KB. Si no cabe, el almacén avisa («No se pudo guardar…»).
+- **Espacio**: los datos viven en el mismo `localStorage` (≈5 MB para todo Zeus). Un dibujo lleno ocupa unos 150 KB (más si tiene muchas zonas pintadas; el límite de 20 000 puntos cuenta también sus contornos). Si no cabe, el almacén avisa («No se pudo guardar…»).
 - Las tarjetas guardan el estado del repaso (`box`, `due`) dentro de la nota; `Z.noteTypes.cards` es lógica pura (`due`, `answer`) que se prueba sin pantalla.
 
 ## Libros
@@ -129,7 +130,18 @@ Sección para escribir textos largos (una novela, un trabajo, un diario) en cap�
 - **Texto** de cada capítulo en **IndexedDB** (`zeus-books`, almacén `chapters`, registros `{ id, text }`), en `js/books-db.js` (`Z.booksDb`). Si IndexedDB no está disponible (algunos modos privados), cae a `localStorage` (`zeus:ch:<id>`) y se nota el límite de espacio.
 - `textAt` es la fecha del último cambio **del texto** (distinta de `modifiedAt`, que es la de la ficha: título u orden). Al combinar con otro dispositivo, el texto remoto solo pisa al local si su `textAt` es más reciente.
 
-**Límites** (`Z.booksDb.limits`): 50 libros, 300 capítulos por libro, 200 000 caracteres por capítulo y 300 palabras por página (solo para estimar páginas). Es **texto plano**: no hay formato (negrita, cursiva, imágenes).
+**Límites** (`Z.booksDb.limits`): 50 libros, 300 capítulos por libro, 200 000 caracteres **de texto** por capítulo (sin contar el formato), 700 000 caracteres como máximo de lo guardado cuando hay formato (`markup`) y 300 palabras por página (solo para estimar páginas). No hay imágenes, listas ni títulos: solo texto con formato en línea.
+
+**Texto con formato.** Un capítulo se guarda como una cadena y hay dos formas, que la lectura distingue:
+
+- **Texto plano** (la de siempre). Se sigue usando mientras el capítulo no tenga formato, así una versión anterior lo lee igual.
+- **Con formato**: empieza por la marca `<!--zr1-->` y sigue una lista de `<p>` con solo `<b>`, `<i>`, `<u>`, `<br>` y `<span>` (color `#rrggbb`, tamaño en `pt` y una clase `f-…` de la lista de letras). Una versión anterior a esta mostraría esas etiquetas como texto: por eso la guía pide actualizar todos los dispositivos antes de vincularlos.
+
+`js/rich-text.js` (`Z.richText`, lógica pura) es el único que convierte. Todo pasa por un **modelo propio** `{ p: [{ r: [{ t, b, i, u, c, s, f }] }] }` (párrafos y tramos con formato): la hoja se lee con `fromEditor` (estilos calculados del navegador), una cadena guardada con `parse` (`DOMParser`, que es inerte: no ejecuta nada ni carga nada) y lo que se guarda sale de `serialize`. Así, un texto que llega de fuera (copia, otro dispositivo, `getChapterText`) **no puede traer etiquetas, estilos ni direcciones**: solo esos siete campos, validados (color hexadecimal, tamaño entre 6 y 96 pt en pasos de 0,5, letra de la lista). `clean()` aplica esto y recorta a los límites; sin ningún formato, `serialize` devuelve texto plano. Cinco letras (`Z.richText.FONTS`): Clásica (Georgia), Moderna, Titular, Máquina de escribir y Manuscrita; cada una tiene su pila CSS (las del sitio llevan las tipografías propias) y su nombre de fuente en Word. El tamaño normal es 12 pt y en pantalla se multiplica por `--rt-zoom` para que se lea cómodo (al imprimir vale 1).
+
+**El editor** (`js/editors/rich-editor.js`, `Z.richEditor.create`) es un `div` con `contenteditable` y una barra (`role="toolbar"`) que no le quita el foco a la hoja. Negrita, cursiva, subrayado, color y letra usan `document.execCommand` (así funcionan Ctrl+Z y el teclado del móvil); el tamaño usa el truco de `fontSize 7` y se cambia después a puntos exactos. **«Quitar formato» se hace sobre el modelo**, no con `removeFormat`: ese comando del navegador se cuelga con muchos tramos. Se pega siempre texto plano, el soltar contenido de otras páginas está bloqueado y el máximo de caracteres se vigila en `beforeinput`. Contar palabras y convertir la hoja al formato de guardado se hace un momento después de dejar de escribir (no en cada tecla). Si lo guardado pasa de `markup`, el estado dice «Demasiado formato para guardar» y no se escribe nada a medias.
+
+**Descargas.** `js/docx.js` (`Z.docx.build`) crea el **`.docx` sin librerías**: un ZIP mínimo sin comprimir (método *store*, con CRC32) con `[Content_Types].xml`, `_rels/.rels`, `word/document.xml`, `styles.xml`, un pie con el número de página y las propiedades del documento. Cada tramo lleva su negrita, cursiva, subrayado, color, tamaño (en medios puntos) y letra; la portada usa el estilo *Título*, cada capítulo empieza en página nueva con *Título 1*. Se comprobó abriéndolo con `python-docx` y con LibreOffice (conversión a PDF). El `.txt` solo trae el texto. Imprimir o PDF dibuja el libro con el mismo formato.
 
 **Guardado.** El editor guarda 700 ms después de dejar de teclear y al cambiar de capítulo (`hashchange`), cerrar o cambiar de pestaña (`pagehide`, `visibilitychange`) y antes de una copia o de vincular (`store.onFlush`). Los guardados de un mismo capítulo van en cola, uno tras otro, y no repintan la pantalla.
 
@@ -139,7 +151,7 @@ Sección para escribir textos largos (una novela, un trabajo, un diario) en cap�
 
 **Borrar.** Quitar un libro o un capítulo borra la ficha y deja lápida, pero **conserva el texto** en IndexedDB para que *Deshacer* funcione. `purgeTexts()` elimina después (al arrancar y tras combinar) solo los textos de capítulos con lápida que ya no existen; nunca borra «lo que no esté en el estado», para que un estado dañado no se lleve los textos.
 
-**Salidas.** *Descargar texto* genera un `.txt` (título, autor y «Capítulo N. título»). *Imprimir o PDF* construye `#print-book` (portada y un capítulo por página) y llama a `window.print()`; con `@media print` solo se ve ese bloque. No hay `.docx`.
+**Salidas.** *Descargar Word (.docx)*, *Descargar texto (.txt)* (título, autor y «Capítulo N. título», sin formato) e *Imprimir o PDF*, que construye `#print-book` (portada y un capítulo por página, con el formato de cada capítulo) y llama a `window.print()`; con `@media print` solo se ve ese bloque. Las letras que no estén instaladas en el equipo (por ejemplo la manuscrita en Linux) se sustituyen por otra al abrir o imprimir.
 
 ## Apariencia, Inicio y widgets
 
@@ -178,6 +190,8 @@ js/
   config.js, dates.js      constantes y utilidades de fechas
   note-types.js            tipos de nota (mapa, Cornell, tarjetas, dibujo): límites, validación y texto
   books-db.js              texto de los libros en IndexedDB (con respaldo en localStorage) y borradores
+  rich-text.js             texto con formato de los capítulos: modelo, lectura segura y guardado (lógica pura)
+  docx.js                  el libro como documento de Word (ZIP y XML hechos a mano)
   ui.js                    h() para construir el DOM, diálogos y avisos
   store.js                 datos, guardado, copias y combinación entre dispositivos
   reminders-core.js        qué avisar (lo comparten la página y el service worker)
@@ -195,7 +209,7 @@ js/
   qr.js                    dibujar y leer códigos QR
   sync.js, sync-panel.js   vinculación entre dispositivos
   router.js, main.js       rutas por hash y arranque
-  editors/                 un editor por tipo de nota artística (map, cornell, cards, draw)
+  editors/                 un editor por tipo de nota artística (map, cornell, cards, draw, fill) y el de texto con formato de los libros (rich-editor)
   views/                   inicio, calendario, tareas, proyectos, notas, libros
   vendor/                  qrcode-generator y jsQR (licencias en LICENSES.md)
 assets/                    iconos de la aplicación y tipografías (licencia OFL)
@@ -204,7 +218,7 @@ tools/                     herramientas para quien edita el código (no se carga
 
 ## Si cambias el código
 
-El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v9` → `zeus-v10`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
+El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v10` → `zeus-v11`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
 
 Para probarlo en local necesitas un servidor, porque los service workers no funcionan desde `file://`:
 

@@ -22,7 +22,7 @@
     mapa: { w: 1200, h: 800, nodes: 60, links: 120, text: 80 },
     cornell: { field: 6000 },
     tarjetas: { cards: 200, text: 300, boxes: 5 },
-    dibujo: { w: 1000, h: 700, strokes: 600, points: 20000, strokePoints: 4000, widths: [2, 5, 10] },
+    dibujo: { w: 1000, h: 700, strokes: 600, points: 20000, strokePoints: 4000, widths: [2, 5, 10], fills: 100, fillPoints: 3000, fillRings: 60 },
   };
 
   const TYPES = [
@@ -108,6 +108,13 @@
 
     dibujo: {
       empty: () => ({ strokes: [] }),
+      /*
+       * strokes: trazos del lápiz y formas. Una forma cerrada lleva z:1 (se cierra el contorno) y, si está
+       *          rellena, f con el color ('ink' = la tinta del tema).
+       * fills:   zonas pintadas con el balde, como anillos de puntos (el borde de la zona y sus huecos,
+       *          con la regla par-impar). Se dibujan debajo de los trazos.
+       * Todo cuenta para el mismo tope de puntos.
+       */
       normalize(d) {
         const L = LIMITS.dibujo;
         let total = 0;
@@ -123,9 +130,38 @@
           }
           if (!p.length || total + p.length / 2 > L.points) return;
           total += p.length / 2;
-          strokes.push({ c: paletteColor(s.c), w: L.widths.includes(s.w) ? s.w : L.widths[1], p });
+          const stroke = { c: paletteColor(s.c), w: L.widths.includes(s.w) ? s.w : L.widths[1], p };
+          if (s.z && p.length >= 6) {
+            stroke.z = 1;
+            const f = s.f === 'ink' ? 'ink' : paletteColor(s.f);
+            if (f) stroke.f = f;
+          }
+          strokes.push(stroke);
         });
-        return { strokes };
+        const fills = [];
+        arr(d.fills).forEach((fl) => {
+          if (fills.length >= L.fills || !isObj(fl)) return;
+          const rings = [];
+          let pts = 0;
+          arr(fl.r).forEach((r) => {
+            if (rings.length >= L.fillRings || !Array.isArray(r)) return;
+            const ring = [];
+            for (let i = 0; i + 1 < r.length && ring.length / 2 < L.fillPoints; i += 2) {
+              const x = r[i];
+              const y = r[i + 1];
+              if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) continue;
+              ring.push(int(x, 0, L.w, 0), int(y, 0, L.h, 0));
+            }
+            const n = ring.length / 2;
+            if (n < 3 || pts + n > L.fillPoints || total + pts + n > L.points) return;
+            pts += n;
+            rings.push(ring);
+          });
+          if (!rings.length) return;
+          total += pts;
+          fills.push({ c: paletteColor(fl.c), r: rings });
+        });
+        return fills.length ? { strokes, fills } : { strokes };
       },
       toText: () => '',
     },
@@ -149,9 +185,123 @@
 
   /** Cuánto del límite de puntos usa un dibujo (0 a 1): sirve para avisar antes de llegar al tope. */
   function drawingUsage(data) {
-    const used = data.strokes.reduce((n, s) => n + s.p.length / 2, 0);
-    return { points: used, ratio: used / LIMITS.dibujo.points, strokes: data.strokes.length, full: used >= LIMITS.dibujo.points || data.strokes.length >= LIMITS.dibujo.strokes };
+    const L = LIMITS.dibujo;
+    const fills = data.fills || [];
+    const used = data.strokes.reduce((n, s) => n + s.p.length / 2, 0) + fills.reduce((n, f) => n + f.r.reduce((m, r) => m + r.length / 2, 0), 0);
+    return { points: used, ratio: used / L.points, strokes: data.strokes.length, fills: fills.length, full: used >= L.points || data.strokes.length >= L.strokes };
   }
+
+  /* ---------- Formas del dibujo (geometría pura, se prueba sin pantalla) ---------- */
+
+  const SHAPE_LIST = [
+    { id: 'line', name: 'Línea', closed: false },
+    { id: 'arrow', name: 'Flecha', closed: false },
+    { id: 'rect', name: 'Rectángulo', closed: true },
+    { id: 'square', name: 'Cuadrado', closed: true },
+    { id: 'ellipse', name: 'Óvalo', closed: true },
+    { id: 'circle', name: 'Círculo', closed: true },
+    { id: 'triangle', name: 'Triángulo', closed: true },
+    { id: 'diamond', name: 'Rombo', closed: true },
+    { id: 'pentagon', name: 'Pentágono', closed: true },
+    { id: 'hexagon', name: 'Hexágono', closed: true },
+    { id: 'star', name: 'Estrella', closed: true },
+  ];
+
+  /** Polígono regular (o estrella) de `n` vértices, ajustado a la caja [x0,y0]-[x1,y1]. */
+  function fitPolygon(n, inner, rotate, x0, y0, x1, y1) {
+    const pts = [];
+    const total = inner ? n * 2 : n;
+    for (let i = 0; i < total; i++) {
+      const a = rotate + (i * 2 * Math.PI) / total;
+      const r = inner && i % 2 ? inner : 1;
+      pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+    }
+    const xs = pts.map((q) => q[0]);
+    const ys = pts.map((q) => q[1]);
+    const minX = Math.min.apply(null, xs);
+    const minY = Math.min.apply(null, ys);
+    const spanX = Math.max.apply(null, xs) - minX || 1;
+    const spanY = Math.max.apply(null, ys) - minY || 1;
+    const out = [];
+    pts.forEach((q) => out.push(x0 + ((q[0] - minX) / spanX) * (x1 - x0), y0 + ((q[1] - minY) / spanY) * (y1 - y0)));
+    return out;
+  }
+
+  /**
+   * Puntos de una forma arrastrada desde (ax,ay) hasta (bx,by), ya redondeados y dentro del lienzo.
+   * Devuelve { p, closed } o null si es demasiado pequeña para dibujarla. `w` es el grosor (para la punta de la flecha).
+   */
+  function shapePoints(kind, ax, ay, bx, by, w) {
+    const L = LIMITS.dibujo;
+    const clampX = (v) => Math.max(0, Math.min(L.w, Math.round(v)));
+    const clampY = (v) => Math.max(0, Math.min(L.h, Math.round(v)));
+    let dx = bx - ax;
+    let dy = by - ay;
+    const info = SHAPE_LIST.find((x) => x.id === kind);
+    if (!info) return null;
+
+    if (kind === 'line' || kind === 'arrow') {
+      const len = Math.hypot(dx, dy);
+      if (len < 6) return null;
+      let p = [ax, ay, bx, by];
+      if (kind === 'arrow') {
+        const head = Math.min(len * 0.5, Math.max(18, (w || 5) * 4));
+        const ang = Math.atan2(dy, dx);
+        const spread = 0.5; // ≈ 28°
+        p = p.concat(
+          bx - head * Math.cos(ang - spread), by - head * Math.sin(ang - spread),
+          bx, by,
+          bx - head * Math.cos(ang + spread), by - head * Math.sin(ang + spread)
+        );
+      }
+      return { p: p.map((v, i) => (i % 2 ? clampY(v) : clampX(v))), closed: false };
+    }
+
+    // Formas con proporción fija: el lado es el mayor de los dos, hacia donde se arrastra
+    if (kind === 'square' || kind === 'circle') {
+      const side = Math.max(Math.abs(dx), Math.abs(dy));
+      const sx = dx < 0 ? -1 : 1;
+      const sy = dy < 0 ? -1 : 1;
+      const room = (v, s, max) => (s > 0 ? max - v : v);
+      const fit = Math.min(side, room(ax, sx, L.w), room(ay, sy, L.h));
+      dx = sx * fit;
+      dy = sy * fit;
+    }
+    const x0 = Math.min(ax, ax + dx);
+    const x1 = Math.max(ax, ax + dx);
+    const y0 = Math.min(ay, ay + dy);
+    const y1 = Math.max(ay, ay + dy);
+    if (x1 - x0 < 6 || y1 - y0 < 6) return null;
+    let p;
+    if (kind === 'rect' || kind === 'square') p = [x0, y0, x1, y0, x1, y1, x0, y1];
+    else if (kind === 'triangle') p = [(x0 + x1) / 2, y0, x1, y1, x0, y1];
+    else if (kind === 'diamond') p = [(x0 + x1) / 2, y0, x1, (y0 + y1) / 2, (x0 + x1) / 2, y1, x0, (y0 + y1) / 2];
+    else if (kind === 'pentagon') p = fitPolygon(5, 0, -Math.PI / 2, x0, y0, x1, y1);
+    else if (kind === 'hexagon') p = fitPolygon(6, 0, 0, x0, y0, x1, y1);
+    else if (kind === 'star') p = fitPolygon(5, 0.4, -Math.PI / 2, x0, y0, x1, y1);
+    else {
+      // óvalo y círculo: polígono con tantos lados como pide su tamaño
+      const rx = (x1 - x0) / 2;
+      const ry = (y1 - y0) / 2;
+      const n = Math.max(24, Math.min(80, Math.round(((rx + ry) * Math.PI) / 10)));
+      p = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i * 2 * Math.PI) / n;
+        p.push((x0 + x1) / 2 + rx * Math.cos(a), (y0 + y1) / 2 + ry * Math.sin(a));
+      }
+    }
+    // redondear y quitar puntos repetidos seguidos
+    const out = [];
+    for (let i = 0; i < p.length; i += 2) {
+      const x = clampX(p[i]);
+      const y = clampY(p[i + 1]);
+      if (out.length >= 2 && out[out.length - 2] === x && out[out.length - 1] === y) continue;
+      out.push(x, y);
+    }
+    return out.length >= 6 ? { p: out, closed: true } : null;
+  }
+
+  const shapes = { list: SHAPE_LIST, points: shapePoints };
 
   /* ---------- Tarjetas: repetición espaciada sencilla (cajas de Leitner) ---------- */
 
@@ -176,6 +326,6 @@
     },
   };
 
-  Z.noteTypes = { list: TYPES, ids: IDS, limits: LIMITS, has, info, label: (id) => info(id).name, icon: (id) => info(id).icon, empty: (type) => (handlers[type] ? handlers[type].empty() : null), normalize, toText, drawingUsage, newId, cards };
+  Z.noteTypes = { list: TYPES, ids: IDS, limits: LIMITS, has, info, label: (id) => info(id).name, icon: (id) => info(id).icon, empty: (type) => (handlers[type] ? handlers[type].empty() : null), normalize, toText, drawingUsage, newId, cards, shapes };
   Z.noteEditors = Z.noteEditors || {};
 })();

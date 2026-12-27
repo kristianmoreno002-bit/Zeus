@@ -30,12 +30,13 @@
     soon: { label: 'Vence pronto', ask: '¿Qué vence pronto?' },
     projects: { label: 'Proyectos', ask: '¿Cómo van mis proyectos?' },
     notes: { label: 'Mis notas', ask: '¿Qué notas tengo?' },
+    books: { label: 'Mis libros', ask: '¿Qué libros tengo?' },
     progress: { label: '¿Cómo voy?', ask: '¿Cómo voy esta semana?' },
     backup: { label: 'Copia de seguridad', ask: '¿Tengo copia de seguridad?' },
     reminders: { label: 'Avisos', ask: '¿Cómo están mis avisos?' },
     help: { label: 'Ayuda', ask: 'Ayuda' },
   };
-  const DEFAULT_CHIPS = [CHIPS.summary, CHIPS.urgent, CHIPS.today, CHIPS.overdue, CHIPS.soon, CHIPS.projects, CHIPS.notes, CHIPS.backup];
+  const DEFAULT_CHIPS = [CHIPS.summary, CHIPS.urgent, CHIPS.today, CHIPS.overdue, CHIPS.soon, CHIPS.projects, CHIPS.notes, CHIPS.books, CHIPS.backup];
 
   /* ---------- Contexto ---------- */
 
@@ -358,7 +359,7 @@
 
   function help() {
     return msg(
-      'Soy el asistente de Zeus. No uso internet ni inteligencia artificial: respondo con reglas sobre las tareas, proyectos y notas de este dispositivo. Puedes preguntarme, por ejemplo:\n• qué tienes pendiente, hoy, mañana o esta semana\n• qué es lo más urgente o está atrasado\n• qué vence pronto, tus proyectos y tu avance\n• tus notas: «mis notas», «notas fijadas», «notas de esta semana», «notas de trabajo» (por categoría)\n• cómo están tus copias de seguridad y tus avisos\n• buscar algo por su nombre o contenido («busca factura», «busca en mis notas portafolio»)\nPor ahora solo consulto: para crear o cambiar cosas usa los botones de la app.',
+      'Soy el asistente de Zeus. No uso internet ni inteligencia artificial: respondo con reglas sobre las tareas, proyectos, notas y libros de este dispositivo. Puedes preguntarme, por ejemplo:\n• qué tienes pendiente, hoy, mañana o esta semana\n• qué es lo más urgente o está atrasado\n• qué vence pronto, tus proyectos y tu avance\n• tus notas: «mis notas», «notas fijadas», «notas de esta semana», «notas de trabajo» (por categoría)\n• tus libros: «mis libros», «busca en mis libros viaje» (busco en los títulos de libros y capítulos y en los autores, no dentro del texto)\n• cómo están tus copias de seguridad y tus avisos\n• buscar algo por su nombre o contenido («busca factura», «busca en mis notas portafolio»)\nPor ahora solo consulto: para crear o cambiar cosas usa los botones de la app.',
       { chips: DEFAULT_CHIPS }
     );
   }
@@ -438,9 +439,81 @@
     return msg(head + ':' + (more > 0 ? ' Te muestro las primeras ' + shown + '; el resto está en Notas.' : ''), { items: list.slice(0, shown).map((n) => noteItem(n, words)), chips });
   }
 
+  /* ---------- Libros ---------- */
+
+  const booksOf = (c) => c.state.books || [];
+  const chaptersOfBook = (c, id) => (c.state.chapters || []).filter((ch) => ch.bookId === id).sort((a, b) => a.order - b.order);
+  const bookName = (b) => (b.title || '').trim() || 'Libro sin título';
+  const chapterLabel = (ch, i) => (ch.title.trim() ? 'Capítulo ' + (i + 1) + ': ' + ch.title.trim() : 'Capítulo ' + (i + 1));
+  const bookWords = (c, id) => chaptersOfBook(c, id).reduce((n, ch) => n + (ch.words || 0), 0);
+  const bookLast = (c, b) => chaptersOfBook(c, b.id).reduce((t, ch) => Math.max(t, ch.modifiedAt || 0), b.modifiedAt || 0);
+
+  function bookItem(b, c) {
+    const list = chaptersOfBook(c, b.id);
+    const parts = [];
+    if (b.author) parts.push(b.author);
+    parts.push(count(list.length, 'capítulo', 'capítulos'));
+    parts.push(count(bookWords(c, b.id), 'palabra', 'palabras'));
+    parts.push(D.stamp(bookLast(c, b)));
+    return { kind: 'book', id: b.id, title: bookName(b), meta: parts.join(' · '), tone: '', color: b.color };
+  }
+
+  function chapterItem(ch, b, c) {
+    const i = chaptersOfBook(c, b.id).findIndex((x) => x.id === ch.id);
+    const parts = ['En «' + bookName(b) + '»', ch.words ? count(ch.words, 'palabra', 'palabras') : 'vacío', D.stamp(ch.textAt || ch.modifiedAt)];
+    return { kind: 'chapter', id: ch.id, bookId: b.id, title: chapterLabel(ch, Math.max(0, i)), meta: parts.join(' · '), tone: '', color: b.color };
+  }
+
+  // Palabras que acompañan a «libros» en la pregunta pero no son lo que se busca
+  const BOOK_FILLER = new Set(['ultimo', 'ultimos', 'ultima', 'ultimas', 'reciente', 'recientes', 'cual', 'cuales', 'cuantos', 'cuantas', 'hay', 'tienes', 'escribi', 'escrito', 'edite', 'editado', 'editaste', 'muestrame', 'mostrar', 'dime', 'dame', 'ver', 'lista', 'listar', 'palabras', 'paginas', 'novela', 'novelas', 'tesis', 'manuscrito', 'autor', 'revisa', 'revisar', 'abre', 'abrir', 'tienen', 'tiene', 'cuanto', 'cuanta', 'total', 'suman', 'todos', 'todas', 'llevo', 'escribo', 'escribiste', 'tengo']);
+
+  const openBooksChip = { label: 'Abrir Libros', action: 'open-books' };
+
+  /**
+   * «mis libros», «último libro», «busca en mis libros viaje»: solo lee. Busca en los títulos de libros y
+   * capítulos y en los autores; el texto de los capítulos no se mira (vive aparte, en otra base de datos).
+   */
+  function books(c, text) {
+    const all = booksOf(c).slice().sort((a, b) => bookLast(c, b) - bookLast(c, a));
+    if (!all.length) return msg('Todavía no tienes libros. Crea uno en la sección Libros para escribir textos largos por capítulos.', { chips: [openBooksChip, CHIPS.summary] });
+
+    const recent = /\b(ultim\w*|reciente\w*)\b/.test(text);
+    const words = tokens(text).filter((w) => !BOOK_FILLER.has(w));
+    const shown = MAX_ITEMS + 2;
+    const chips = words.length ? [CHIPS.books, openBooksChip, CHIPS.summary] : [openBooksChip, CHIPS.notes, CHIPS.summary];
+
+    if (!words.length) {
+      const chapters = (c.state.chapters || []).filter((ch) => all.some((b) => b.id === ch.bookId)).length;
+      const totalWords = all.reduce((n, b) => n + bookWords(c, b.id), 0);
+      let head;
+      if (recent) head = 'Lo último que escribiste está en **«' + bookName(all[0]) + '»**. Estos son tus libros, del más reciente al más antiguo';
+      else head = 'Tienes **' + count(all.length, 'libro', 'libros') + '** (' + count(chapters, 'capítulo', 'capítulos') + ' y ' + count(totalWords, 'palabra', 'palabras') + ')';
+      return msg(head + ':' + (all.length > shown ? ' Te muestro los primeros ' + shown + '; el resto está en Libros.' : ''), { items: all.slice(0, shown).map((b) => bookItem(b, c)), chips });
+    }
+
+    const hit = (s) => {
+      const f = fold(s);
+      return words.every((w) => f.includes(w));
+    };
+    const found = [];
+    all.filter((b) => hit(bookName(b) + ' ' + (b.author || ''))).forEach((b) => found.push(bookItem(b, c)));
+    all.forEach((b) => {
+      chaptersOfBook(c, b.id).forEach((ch) => {
+        const own = fold(ch.title);
+        // el capítulo tiene que nombrar algo de lo buscado; el resto de las palabras puede estar en el título del libro
+        if (words.some((w) => own.includes(w)) && hit(ch.title + ' ' + bookName(b) + ' ' + (b.author || ''))) found.push(chapterItem(ch, b, c));
+      });
+    });
+    if (!found.length) {
+      return msg('No encontré libros ni capítulos con «' + words.join(' ') + '». Busco en los títulos y en los autores; el texto escrito dentro de los capítulos no lo reviso.', { chips });
+    }
+    const more = found.length - shown;
+    return msg('Encontré **' + count(found.length, 'resultado', 'resultados') + '** en tus libros con «' + words.join(' ') + '»:' + (more > 0 ? ' Te muestro los primeros ' + shown + '.' : ''), { items: found.slice(0, shown), chips });
+  }
+
   /* ---------- Búsqueda por nombre ---------- */
 
-  const STOPWORDS = new Set(['busca', 'buscar', 'encuentra', 'encontrar', 'donde', 'esta', 'estan', 'tengo', 'una', 'uno', 'unos', 'unas', 'los', 'las', 'del', 'que', 'con', 'por', 'para', 'mis', 'mi', 'tarea', 'tareas', 'nota', 'notas', 'sobre']);
+  const STOPWORDS = new Set(['busca', 'buscar', 'encuentra', 'encontrar', 'donde', 'esta', 'estan', 'tengo', 'una', 'uno', 'unos', 'unas', 'los', 'las', 'del', 'que', 'con', 'por', 'para', 'mis', 'mi', 'tarea', 'tareas', 'nota', 'notas', 'libro', 'libros', 'capitulo', 'capitulos', 'sobre']);
 
   function tokens(text) {
     return fold(text)
@@ -460,7 +533,9 @@
     c.state.tasks.filter((t) => hit(t.title + ' ' + t.notes)).sort(Z.store.compareTasks).forEach((t) => found.push(taskItem(t, c)));
     c.state.projects.filter((p) => hit(p.name + ' ' + p.description)).forEach((p) => found.push(projectItem(p, c)));
     c.state.notes.filter((n) => hit(noteText(n))).forEach((n) => found.push(noteItem(n, words)));
-    if (!found.length) return explicit ? msg('No encontré nada con «' + words.join(' ') + '». Prueba con otra palabra.', { chips: [CHIPS.summary, CHIPS.help] }) : null;
+    booksOf(c).filter((b) => hit(bookName(b) + ' ' + (b.author || ''))).forEach((b) => found.push(bookItem(b, c)));
+    booksOf(c).forEach((b) => chaptersOfBook(c, b.id).filter((ch) => hit(ch.title)).forEach((ch) => found.push(chapterItem(ch, b, c))));
+    if (!found.length) return explicit ? msg('No encontré nada con «' + words.join(' ') + '». Prueba con otra palabra (en los libros busco solo en títulos y autores).', { chips: [CHIPS.summary, CHIPS.help] }) : null;
     return msg('Encontré **' + count(found.length, 'resultado', 'resultados') + '** para «' + words.join(' ') + '»:', { items: found.slice(0, MAX_ITEMS + 2), chips: [CHIPS.summary, CHIPS.urgent] });
   }
 
@@ -476,6 +551,8 @@
       tasks: stamps(ctx.state.tasks),
       projects: stamps(ctx.state.projects),
       notes: ctx.state.notes.map((n) => n.id),
+      books: booksOf(ctx).map((b) => b.id),
+      chapters: (ctx.state.chapters || []).map((ch) => ch.id),
       other: ctx.backup.level + ':' + (ctx.backup.lastAt || 0) + ':' + ctx.reminders.daysBefore,
     };
   }
@@ -484,8 +561,8 @@
   function changes(prev, c) {
     const ctx = c || context();
     const now = snapshot(ctx);
-    if (!prev) return { changed: true, now, added: { tasks: 0, events: 0, projects: 0, notes: 0 }, dayChanged: false };
-    const added = { tasks: 0, events: 0, projects: 0, notes: 0 };
+    if (!prev) return { changed: true, now, added: { tasks: 0, events: 0, projects: 0, notes: 0, books: 0, chapters: 0 }, dayChanged: false };
+    const added = { tasks: 0, events: 0, projects: 0, notes: 0, books: 0, chapters: 0 };
     ctx.state.tasks.forEach((t) => {
       if (!(t.id in prev.tasks)) added[t.type === 'evento' ? 'events' : 'tasks']++;
     });
@@ -495,6 +572,14 @@
     const knownNotes = new Set(prev.notes);
     ctx.state.notes.forEach((n) => {
       if (!knownNotes.has(n.id)) added.notes++;
+    });
+    const knownBooks = new Set(prev.books || []);
+    booksOf(ctx).forEach((b) => {
+      if (!knownBooks.has(b.id)) added.books++;
+    });
+    const knownChapters = new Set(prev.chapters || []);
+    (ctx.state.chapters || []).forEach((ch) => {
+      if (!knownChapters.has(ch.id)) added.chapters++;
     });
     const same = (a, b) => {
       const ka = Object.keys(a);
@@ -515,6 +600,8 @@
     if (a.events) news.push(count(a.events, 'evento nuevo', 'eventos nuevos'));
     if (a.projects) news.push(count(a.projects, 'proyecto nuevo', 'proyectos nuevos'));
     if (a.notes) news.push(count(a.notes, 'nota nueva', 'notas nuevas'));
+    if (a.books) news.push(count(a.books, 'libro nuevo', 'libros nuevos'));
+    if (a.chapters) news.push(count(a.chapters, 'capítulo nuevo', 'capítulos nuevos'));
     const lead = news.length
       ? 'Desde la última vez hay **' + joinList(news) + '**. Actualicé el resumen:'
       : ch.dayChanged
@@ -533,6 +620,7 @@
     { id: 'backup', test: /\b(copia|copias|respaldo|respaldos|respaldar|backup|perder|perdida|mis datos)\b/, run: backup },
     { id: 'reminders', test: /\b(aviso|avisos|notificacion|notificaciones|recordatorio|recordatorios|alarma|alarmas)\b/, run: reminders },
     { id: 'notes', test: /\b(nota|notas|apunte|apuntes)\b/, run: notes },
+    { id: 'books', test: /\b(libro|libros|capitulo|capitulos|novela|novelas|tesis|manuscrito|manuscritos)\b/, run: books },
     { id: 'overdue', test: /\b(atrasad\w*|vencid\w*|retrasad\w*|sin cumplir|me falta\w*)\b/, run: overdue },
     { id: 'nodate', test: /\bsin (fecha|plazo|vencimiento)\b/, run: noDate },
     { id: 'tomorrow', test: /\bmanana\b/, run: (c) => day(c, 1) },
@@ -555,14 +643,16 @@
     if (/^(buscar|busca|encuentra|encontrar|donde esta|donde estan)\b/.test(folded)) {
       // «busca … en mis notas»: solo entre las notas
       if (/\b(nota|notas|apunte|apuntes)\b/.test(folded)) return notes(ctx, folded);
-      return search(ctx, input, true);
+      // «busca … en mis libros»: en los títulos de libros y capítulos
+      if (/\b(libro|libros|capitulo|capitulos|novela|novelas)\b/.test(folded)) return books(ctx, folded);
+      return search(ctx, input, true) || msg('¿Qué quieres buscar? Escribe «busca» y una palabra del nombre de una tarea, proyecto, nota, libro o capítulo.', { chips: DEFAULT_CHIPS });
     }
     for (const intent of INTENTS) {
       if (intent.test.test(folded)) return intent.run(ctx, folded);
     }
     const found = search(ctx, input, false);
     if (found) return found;
-    return msg('No te entendí. Pregúntame por tus pendientes, lo más urgente, lo de hoy, tus proyectos, tus notas, tus copias de seguridad o tus avisos. También puedes escribir «busca» y una palabra.', { chips: DEFAULT_CHIPS });
+    return msg('No te entendí. Pregúntame por tus pendientes, lo más urgente, lo de hoy, tus proyectos, tus notas, tus libros, tus copias de seguridad o tus avisos. También puedes escribir «busca» y una palabra.', { chips: DEFAULT_CHIPS });
   }
 
   /** Primer mensaje al abrir: saludo y resumen. */

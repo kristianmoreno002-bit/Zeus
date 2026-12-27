@@ -20,7 +20,8 @@
   const LIMITS = {
     books: 50,
     chapters: 300, // por libro
-    chars: 200000, // por capítulo: unas 35 000 palabras
+    chars: 200000, // por capítulo: unas 35 000 palabras (de texto, sin contar el formato)
+    markup: 700000, // por capítulo: tamaño máximo de lo guardado cuando tiene formato
     wordsPerPage: 300, // para estimar páginas de libro
   };
 
