@@ -196,7 +196,7 @@
   /* ---------- Tareas ---------- */
 
   function tareas() {
-    const open = store.get().tasks.filter((t) => t.type === 'tarea' && t.status !== 'done').sort(store.compareTasks);
+    const open = store.visibleTasks().filter((t) => t.type === 'tarea' && t.status !== 'done').sort(store.compareTasks);
     return card(
       'tareas', 'dash-tasks', 'Tareas', h('span', { class: 'muted' }, open.length + ' ' + plural(open.length, 'pendiente', 'pendientes')),
       open.length ? C.taskList(open.slice(0, LIST_LIMIT)) : C.emptyState('Todo al día', 'No tienes tareas pendientes.'),

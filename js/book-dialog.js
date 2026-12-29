@@ -29,6 +29,16 @@
     const error = h('p', { class: 'field__error', id: 'bd-error', role: 'alert' });
     const author = h('input', { class: 'input', type: 'text', id: 'bd-author', maxlength: 80, autocomplete: 'off', value: existing ? existing.author : '', placeholder: 'Opcional' });
 
+    // Tipo de obra: solo se elige al crear (un libro de texto y una historieta guardan cosas distintas)
+    const kindInputs = Z.comic.KINDS.map((k) =>
+      h(
+        'label',
+        { class: 'kind-opt' },
+        h('input', { type: 'radio', name: 'bd-kind', value: k.id, checked: k.id === 'libro', 'aria-describedby': 'bd-kind-hint' }),
+        h('span', { class: 'kind-opt__body' }, h('span', { class: 'kind-opt__name' }, k.name), h('span', { class: 'kind-opt__desc' }, k.desc))
+      )
+    );
+
     const swatches = Z.config.colors.map((c) =>
       h(
         'label',
@@ -43,9 +53,14 @@
       { class: 'modal__body', novalidate: true, 'aria-labelledby': 'bd-heading', onsubmit: onSubmit },
       h(
         'div', { class: 'modal__head' },
-        h('h2', { id: 'bd-heading' }, existing ? 'Editar libro' : 'Nuevo libro'),
+        h('h2', { id: 'bd-heading' }, existing ? 'Editar ' + (Z.comic.isComic(existing.kind) ? 'obra' : 'libro') : 'Nuevo libro'),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Cerrar', onclick: () => dlg.close() }, icon('x'))
       ),
+      existing
+        ? Z.comic.isComic(existing.kind)
+          ? h('p', { class: 'field__hint', id: 'bd-kind-fixed' }, 'Tipo de obra: ' + Z.comic.kind(existing.kind).name + '.')
+          : null
+        : h('div', { class: 'field' }, h('span', { class: 'field__label', id: 'bd-kind-label' }, 'Qué quieres crear'), h('div', { class: 'kind-grid', role: 'radiogroup', 'aria-labelledby': 'bd-kind-label' }, kindInputs), h('p', { class: 'field__hint', id: 'bd-kind-hint' }, 'Los cómics y manga se dibujan por páginas con viñetas, imágenes y globos de texto. El tipo no se puede cambiar después.')),
       h('div', { class: 'field' }, h('label', { class: 'field__label', for: 'bd-title' }, 'Título'), title, error),
       h('div', { class: 'field' }, h('label', { class: 'field__label', for: 'bd-author' }, 'Autor o autora'), author),
       h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Color de la portada'), h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Color de la portada' }, swatches)),
@@ -53,7 +68,7 @@
         'div', { class: 'modal__foot' },
         existing ? h('button', { class: 'btn btn--danger spacer', type: 'button', id: 'bd-delete', onclick: onDelete }, icon('trash'), 'Eliminar') : null,
         h('button', { class: 'btn btn--ghost', type: 'button', onclick: () => dlg.close() }, 'Cancelar'),
-        h('button', { class: 'btn btn--primary', type: 'submit' }, existing ? 'Guardar' : 'Crear libro')
+        h('button', { class: 'btn btn--primary', type: 'submit' }, existing ? 'Guardar' : 'Crear')
       )
     );
 
@@ -71,6 +86,10 @@
       }
       const checked = swatches.map((l) => l.firstElementChild).find((i) => i.checked);
       const data = { title: value, author: author.value.trim(), color: checked ? checked.value : selected };
+      if (!existing) {
+        const k = kindInputs.map((l) => l.firstElementChild).find((i) => i.checked);
+        data.kind = k ? k.value : 'libro';
+      }
       dlg.close();
       if (existing) {
         store.updateBook(existing.id, data);

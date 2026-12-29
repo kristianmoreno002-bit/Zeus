@@ -38,6 +38,7 @@
     const type = TYPES.includes(t.type) ? t.type : 'tarea';
     const date = isISO(t.date) ? t.date : null;
     const createdAt = num(t.createdAt, Date.now());
+    const repeat = normalizeRepeat(t.repeat, date);
     return {
       id: typeof t.id === 'string' && t.id ? t.id : uid('t'),
       title: text(t.title, 200).trim() || 'Sin título',
@@ -45,13 +46,26 @@
       type,
       date,
       time: date && isTime(t.time) ? t.time : '',
-      projectId: typeof t.projectId === 'string' && t.projectId ? t.projectId : null,
+      projectId: repeat ? null : typeof t.projectId === 'string' && t.projectId ? t.projectId : null,
       priority: PRIORITIES.includes(t.priority) ? t.priority : 'media',
       status: type === 'evento' ? 'todo' : STATUSES.includes(t.status) ? t.status : 'todo',
+      repeat,
       createdAt,
       completedAt: num(t.completedAt, null),
       modifiedAt: num(t.modifiedAt, createdAt),
     };
+  }
+
+  /**
+   * Repetición diaria: cada día es una tarea de verdad (así el calendario, las listas y los avisos no
+   * necesitan nada especial). `id` es la serie, `from` el primer día y `until` el último (null = sin fin).
+   * Solo una tarea con fecha puede repetirse. Un proyecto no: su progreso contaría cada día.
+   */
+  function normalizeRepeat(r, date) {
+    if (!date || !r || typeof r !== 'object' || typeof r.id !== 'string' || !/^[A-Za-z0-9]{1,16}$/.test(r.id)) return null;
+    const from = isISO(r.from) && r.from <= date ? r.from : date;
+    const until = isISO(r.until) && r.until >= from ? r.until : null;
+    return { id: r.id, from, until };
   }
 
   function normalizeProject(p) {
@@ -110,6 +124,7 @@
       id: typeof b.id === 'string' && b.id ? b.id : uid('b'),
       title: text(b.title, 120),
       author: text(b.author, 80),
+      kind: Z.comic.kindIds.includes(b.kind) ? b.kind : 'libro', // libro de texto o historieta, cómic, manga…
       color: paletteColor(b.color) || COLORS[0],
       createdAt,
       modifiedAt: num(b.modifiedAt, createdAt),
@@ -125,6 +140,7 @@
       title: text(c.title, 120),
       order: num(c.order, 0),
       words: Math.max(0, Math.min(BL().chars, Math.round(num(c.words, 0)))),
+      pages: Math.max(0, Math.min(Z.comic.LIMITS.pages, Math.round(num(c.pages, 0)))), // solo historietas
       textAt: num(c.textAt, 0),
       createdAt,
       modifiedAt: num(c.modifiedAt, createdAt),
@@ -326,10 +342,13 @@
 
   function addTask(data) {
     const now = Date.now();
-    const task = normalizeTask(Object.assign({}, data, { id: undefined, createdAt: now, completedAt: null, modifiedAt: now }));
+    const wants = data && data.repeat && typeof data.repeat === 'object' ? data.repeat : null;
+    const task = normalizeTask(Object.assign({}, data, { id: undefined, repeat: null, createdAt: now, completedAt: null, modifiedAt: now }));
     task.projectId = projectOrNull(task.projectId);
     if (task.status === 'done') task.completedAt = now;
+    if (wants && task.date) startSeries(task, wants.until);
     state.tasks.push(task);
+    if (task.repeat) fillSeries();
     commit();
     return task;
   }
@@ -338,12 +357,17 @@
     const i = state.tasks.findIndex((t) => t.id === id);
     if (i < 0) return null;
     const prev = state.tasks[i];
-    const next = normalizeTask(Object.assign({}, prev, patch, { id: prev.id, createdAt: prev.createdAt }));
+    // Una tarea suelta puede pasar a repetirse; una que ya se repite cambia su serie con setSeriesEnd / updateSeries
+    const wants = patch && patch.repeat && typeof patch.repeat === 'object' && !prev.repeat ? patch.repeat : null;
+    const detach = patch && 'repeat' in patch && patch.repeat === null;
+    const next = normalizeTask(Object.assign({}, prev, patch, { id: prev.id, createdAt: prev.createdAt, repeat: detach ? null : prev.repeat }));
     next.projectId = projectOrNull(next.projectId);
     next.modifiedAt = Date.now();
     if (prev.status !== 'done' && next.status === 'done') next.completedAt = next.modifiedAt;
     if (prev.status === 'done' && next.status !== 'done') next.completedAt = null;
+    if (wants && next.date) startSeries(next, wants.until, true);
     state.tasks[i] = next;
+    if (next.repeat) fillSeries();
     commit(opts);
     return next;
   }
@@ -371,6 +395,181 @@
   }
 
   const getTask = (id) => state.tasks.find((t) => t.id === id) || null;
+
+  /* Tareas que se repiten cada día
+     Cada día es una tarea de verdad con id fijo (o<serie>_<fecha>): dos dispositivos que crean el mismo
+     día obtienen la misma tarea, y al vincularlos no se duplica nada. Solo se mantienen creados los próximos
+     HORIZON días (más unos pocos hacia atrás si Zeus estuvo cerrado); el resto se crea al avanzar el tiempo.
+     Lo creado automáticamente lleva modifiedAt 0: cualquier cambio real, de cualquier dispositivo, lo supera. */
+
+  const HORIZON = 60;
+  const BACKFILL = 30;
+  const MAX_CREATED = 3000;
+  const occurrenceId = (sid, iso) => 'o' + sid + '_' + iso.replace(/-/g, '');
+  const newSeriesId = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+
+  function startSeries(task, until, keepId) {
+    const sid = newSeriesId();
+    task.repeat = normalizeRepeat({ id: sid, from: task.date, until: isISO(until) ? until : null }, task.date);
+    task.projectId = null;
+    if (!keepId) task.id = occurrenceId(sid, task.date);
+  }
+
+  /** Crea los días que falten de cada serie. Devuelve cuántos creó; quien llama guarda. */
+  function fillSeries() {
+    const todayDate = D.today();
+    const lo = D.toISO(D.addDays(todayDate, -BACKFILL));
+    const hi = D.toISO(D.addDays(todayDate, HORIZON));
+    const series = new Map();
+    state.tasks.forEach((t) => {
+      if (!t.repeat) return;
+      let s = series.get(t.repeat.id);
+      if (!s) series.set(t.repeat.id, (s = { last: t, ids: new Set(), dates: new Set() }));
+      s.ids.add(t.id);
+      s.dates.add(t.date);
+      if (t.date > s.last.date) s.last = t;
+    });
+    if (!series.size) return 0;
+    const tomb = new Set(state.deleted.map((d) => d.id));
+    const now = Date.now();
+    let added = 0;
+    series.forEach((s, sid) => {
+      const r = s.last.repeat;
+      const first = r.from > lo ? r.from : lo;
+      const last = r.until && r.until < hi ? r.until : hi;
+      for (let d = D.parse(first), iso = first; iso <= last && added < MAX_CREATED; d = D.addDays(d, 1), iso = D.toISO(d)) {
+        const id = occurrenceId(sid, iso);
+        if (s.ids.has(id) || s.dates.has(iso) || tomb.has(id)) continue;
+        state.tasks.push(
+          normalizeTask(Object.assign({}, s.last, { id, date: iso, status: 'todo', completedAt: null, createdAt: now, modifiedAt: 0, repeat: { id: sid, from: r.from, until: r.until } }))
+        );
+        added++;
+      }
+    });
+    return added;
+  }
+
+  function ensureSeries() {
+    if (fillSeries()) commit();
+  }
+
+  const seriesOf = (sid) => state.tasks.filter((t) => t.repeat && t.repeat.id === sid);
+  const isoMinus1 = (iso) => D.toISO(D.addDays(D.parse(iso), -1));
+  const stamp = (x) => ({ id: x.id, repeat: x.repeat, modifiedAt: x.modifiedAt });
+
+  /**
+   * Cambia título, notas, hora, prioridad o tipo de una tarea; con scope 'following' también de las
+   * siguientes de su serie. La fecha y el estado solo cambian en la tarea elegida.
+   */
+  function updateSeries(id, patch, scope) {
+    const t = getTask(id);
+    if (!t) return null;
+    if (t.repeat && scope === 'following') {
+      const own = {};
+      ['title', 'notes', 'time', 'priority', 'type'].forEach((k) => {
+        if (k in patch) own[k] = patch[k];
+      });
+      const now = Date.now();
+      state.tasks.forEach((x, i) => {
+        if (x.id === id || !x.repeat || x.repeat.id !== t.repeat.id || x.date < t.date) return;
+        state.tasks[i] = Object.assign(normalizeTask(Object.assign({}, x, own, { id: x.id, createdAt: x.createdAt })), { modifiedAt: now });
+      });
+    }
+    return updateTask(id, patch);
+  }
+
+  /**
+   * Quita una tarea que se repite: 'one' solo esa, 'following' esa y las siguientes (la serie termina el día
+   * anterior) o 'all' toda la serie. Devuelve lo necesario para deshacer con restoreOccurrences.
+   */
+  function removeOccurrences(id, scope) {
+    const t = getTask(id);
+    if (!t) return null;
+    if (!t.repeat || scope === 'one') {
+      const removed = removeTask(id);
+      return removed ? { removed: [removed], reset: [] } : null;
+    }
+    const all = seriesOf(t.repeat.id);
+    const doomed = new Set((scope === 'all' ? all : all.filter((x) => x.date >= t.date)).map((x) => x.id));
+    const kept = all.filter((x) => !doomed.has(x.id));
+    const removed = all.filter((x) => doomed.has(x.id));
+    const reset = kept.map(stamp);
+    const now = Date.now();
+    const until = isoMinus1(t.date);
+    state.tasks = state.tasks.filter((x) => !doomed.has(x.id));
+    removed.forEach((x) => addTombstone(x.id, 'task'));
+    kept.forEach((x) => {
+      x.repeat = { id: x.repeat.id, from: x.repeat.from, until: x.repeat.until && x.repeat.until < until ? x.repeat.until : until };
+      x.modifiedAt = now;
+    });
+    commit();
+    return { removed, reset };
+  }
+
+  /** Deshace removeOccurrences o setSeriesEnd. */
+  function restoreOccurrences(token) {
+    if (!token) return;
+    const now = Date.now();
+    token.removed.forEach((x) => {
+      if (getTask(x.id)) return;
+      clearTombstone(x.id);
+      state.tasks.push(Object.assign(normalizeTask(x), { modifiedAt: now }));
+    });
+    token.reset.forEach((r) => {
+      const t = getTask(r.id);
+      if (t) {
+        t.repeat = r.repeat;
+        t.modifiedAt = now;
+      }
+    });
+    commit();
+  }
+
+  /** Cambia el último día de toda la serie (null = sin fin). Devuelve lo necesario para deshacer. */
+  function setSeriesEnd(id, until) {
+    const t = getTask(id);
+    if (!t || !t.repeat) return null;
+    const sid = t.repeat.id;
+    const cutoff = isISO(until) && until >= t.repeat.from ? until : null;
+    const current = t.repeat.until;
+    if (cutoff === current) return { removed: [], reset: [] };
+    const all = seriesOf(sid);
+    const reset = all.map(stamp);
+    const now = Date.now();
+    const removed = cutoff ? all.filter((x) => x.date > cutoff) : [];
+    if (removed.length) {
+      const gone = new Set(removed.map((x) => x.id));
+      state.tasks = state.tasks.filter((x) => !gone.has(x.id));
+      removed.forEach((x) => addTombstone(x.id, 'task'));
+    } else {
+      // Si se alarga, los días que vuelven a entrar no deben seguir marcados como borrados
+      const from = current || t.date;
+      const to = cutoff && cutoff < D.toISO(D.addDays(D.today(), HORIZON)) ? cutoff : D.toISO(D.addDays(D.today(), HORIZON));
+      for (let d = D.addDays(D.parse(from), 1), iso = D.toISO(d); iso <= to; d = D.addDays(d, 1), iso = D.toISO(d)) clearTombstone(occurrenceId(sid, iso));
+    }
+    seriesOf(sid).forEach((x) => {
+      x.repeat = { id: sid, from: x.repeat.from, until: cutoff };
+      x.modifiedAt = now;
+    });
+    fillSeries();
+    commit();
+    return { removed, reset };
+  }
+
+  /**
+   * Lo que enseñan las listas (Tareas, Inicio, búsqueda, asistente): de cada serie, la de hoy y la próxima
+   * pendiente. Los demás días solo se ven en el calendario, para que una tarea diaria no llene las listas.
+   */
+  function visibleTasks() {
+    const today = D.todayISO();
+    const next = new Map();
+    state.tasks.forEach((t) => {
+      if (!t.repeat || t.date <= today || t.status === 'done') return;
+      const c = next.get(t.repeat.id);
+      if (!c || t.date < c.date) next.set(t.repeat.id, t);
+    });
+    return state.tasks.filter((t) => !t.repeat || t.date === today || next.get(t.repeat.id) === t);
+  }
 
   /* Proyectos */
 
@@ -562,7 +761,10 @@
     const list = chaptersOf(bookId);
     const words = list.reduce((n, c) => n + c.words, 0);
     const last = list.reduce((m, c) => Math.max(m, c.modifiedAt), (getBook(bookId) || { modifiedAt: 0 }).modifiedAt);
-    return { chapters: list.length, words, pages: Z.booksDb.pagesOf(words), last };
+    const book = getBook(bookId);
+    // En una historieta las «páginas» son las dibujadas; en un libro, una estimación según las palabras
+    const comic = !!book && Z.comic.isComic(book.kind);
+    return { chapters: list.length, words, pages: comic ? list.reduce((n, c) => n + c.pages, 0) : Z.booksDb.pagesOf(words), last, comic };
   }
 
   const sortedBooks = () => state.books.slice().sort((a, b) => bookStats(b.id).last - bookStats(a.id).last);
@@ -634,7 +836,7 @@
     const allowed = {};
     if ('title' in patch) allowed.title = patch.title;
     if ('order' in patch) allowed.order = patch.order;
-    state.chapters[i] = normalizeChapter(Object.assign({}, prev, allowed, { id, bookId: prev.bookId, words: prev.words, textAt: prev.textAt, createdAt: prev.createdAt, modifiedAt: Date.now() }));
+    state.chapters[i] = normalizeChapter(Object.assign({}, prev, allowed, { id, bookId: prev.bookId, words: prev.words, pages: prev.pages, textAt: prev.textAt, createdAt: prev.createdAt, modifiedAt: Date.now() }));
     commit(opts);
     return state.chapters[i];
   }
@@ -718,7 +920,8 @@
   function saveChapterText(id, content) {
     if (!Z.richText.fits(content)) return Promise.reject(new Error('El capítulo tiene demasiado formato para guardarlo.'));
     // El editor ya vigila el máximo; el texto plano que llegara a pasarse se recorta aquí
-    const clean = typeof content !== 'string' ? '' : Z.richText.isRich(content) ? content : content.slice(0, BL().chars);
+    const isComic = Z.comic.isDoc(content);
+    const clean = typeof content !== 'string' ? '' : isComic || Z.richText.isRich(content) ? content : content.slice(0, BL().chars);
     const startedAt = Date.now();
     const prev = textChain.get(id) || Promise.resolve();
     const next = prev
@@ -732,6 +935,7 @@
         if (!c) return null;
         const now = Date.now();
         c.words = Z.richText.words(clean);
+        c.pages = isComic ? Z.comic.pageCount(clean) : 0;
         c.textAt = now;
         c.modifiedAt = now;
         commit({ silent: true });
@@ -749,6 +953,31 @@
     const alive = new Set(state.chapters.map((c) => c.id));
     const ids = state.deleted.filter((d) => d.kind === 'chapter' && !alive.has(d.id)).map((d) => d.id);
     return ids.length ? Z.booksDb.remove(ids) : Promise.resolve();
+  }
+
+  /**
+   * Quita las imágenes que ya ningún capítulo usa (y que tienen más de un día, para no tocar una recién
+   * puesta cuyo capítulo aún no se guardó). Si falta el texto de algún capítulo de historieta, no toca nada.
+   */
+  async function purgeImages() {
+    const texts = await Z.booksDb.all();
+    const comicBooks = new Set(state.books.filter((b) => Z.comic.isComic(b.kind)).map((b) => b.id));
+    const used = new Set();
+    for (const c of state.chapters) {
+      if (!comicBooks.has(c.bookId)) continue;
+      const t = texts.get(c.id);
+      if (t === undefined) {
+        if (c.pages > 0) return;
+        continue;
+      }
+      Z.comic.imageIds(Z.comic.parse(t)).forEach((id) => used.add(id));
+    }
+    const limit = Date.now() - 86400000;
+    const stale = [];
+    (await Z.booksDb.allImages()).forEach((im, id) => {
+      if (!used.has(id) && im.at < limit) stale.push(id);
+    });
+    await Z.booksDb.removeImages(stale);
   }
 
   /* ---------- Consultas ---------- */
@@ -805,7 +1034,7 @@
 
   function overdue() {
     const today = D.todayISO();
-    return state.tasks.filter((t) => t.type === 'tarea' && t.status !== 'done' && t.date && t.date < today).sort(compareTasks);
+    return state.tasks.filter((t) => t.type === 'tarea' && !t.repeat && t.status !== 'done' && t.date && t.date < today).sort(compareTasks);
   }
 
   /* ---------- Perfil, copias de seguridad y borrado ---------- */
@@ -837,6 +1066,14 @@
       state.chapters.forEach((c) => {
         if (texts.has(c.id)) out.chapterTexts[c.id] = texts.get(c.id);
       });
+      // Las imágenes de las historietas viajan en la copia, solo las que algún capítulo usa
+      const used = new Set();
+      Object.values(out.chapterTexts).forEach((t) => Z.comic.isDoc(t) && Z.comic.imageIds(Z.comic.parse(t)).forEach((id) => used.add(id)));
+      if (used.size) {
+        out.images = {};
+        const stored = await Z.booksDb.allImages();
+        used.forEach((id) => stored.has(id) && (out.images[id] = stored.get(id).data));
+      }
     }
     return out;
   }
@@ -850,6 +1087,19 @@
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     Object.keys(raw).forEach((id) => {
       if (typeof raw[id] === 'string' && id.length <= 40) out.set(id, Z.richText.clean(raw[id]));
+    });
+    return out;
+  }
+
+  /** Imágenes que llegan de fuera: solo las que usa alguna historieta recibida, con id y formato válidos y un tamaño razonable. */
+  function cleanImages(raw, entries) {
+    const out = [];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    const used = new Set();
+    entries.forEach((e) => Z.comic.isDoc(e.text) && Z.comic.imageIds(Z.comic.parse(e.text)).forEach((id) => used.add(id)));
+    used.forEach((id) => {
+      const d = raw[id];
+      if (typeof d === 'string' && Z.comic.validId(id) && d.length <= Z.comic.LIMITS.imageChars && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(d)) out.push({ id, data: d });
     });
     return out;
   }
@@ -877,20 +1127,24 @@
     incoming.chapters.forEach((c) => {
       if (written.has(c.id)) {
         c.words = Z.richText.words(texts.get(c.id));
+        c.pages = Z.comic.pageCount(texts.get(c.id));
       } else if (!current.has(c.id)) {
         c.words = 0;
+        c.pages = 0;
         c.textAt = 0;
       }
     });
+    const images = cleanImages(data.images, entries);
     const apply = () => {
       state = incoming;
+      fillSeries();
       commit();
       const stale = oldIds.filter((id) => !keep.has(id));
       return stale.length ? Z.booksDb.remove(stale) : undefined;
     };
     // Sin textos que escribir todo es inmediato; con textos primero se escriben (todo o nada) y luego se cambia el estado
     if (!entries.length) return Promise.resolve(apply());
-    return Z.booksDb.putMany(entries).then(apply);
+    return Z.booksDb.putImages(images).then(() => Z.booksDb.putMany(entries)).then(apply);
   }
 
   function clearAll() {
@@ -916,7 +1170,7 @@
       state.books.push(normalizeBook(b));
       sample.chapters.filter((c) => c.bookId === b.id).forEach((c) => {
         const text = sample.chapterTexts[c.id];
-        const chapter = normalizeChapter(Object.assign({}, c, { words: Z.richText.words(text), textAt: c.modifiedAt }));
+        const chapter = normalizeChapter(Object.assign({}, c, { words: Z.richText.words(text), pages: Z.comic.pageCount(text), textAt: c.modifiedAt }));
         state.chapters.push(chapter);
         entries.push({ id: c.id, text });
       });
@@ -971,6 +1225,7 @@
         if (t) {
           c.textAt = t.textAt;
           c.words = t.words;
+          c.pages = t.pages || 0;
         }
       });
     }
@@ -1004,6 +1259,7 @@
       });
     });
 
+    fillSeries();
     commit();
     return summary;
   }
@@ -1022,13 +1278,19 @@
       const l = local.get(r.id);
       if (texts.has(r.id) && (!l || r.textAt > l.textAt)) {
         entries.push({ id: r.id, text: texts.get(r.id) });
-        info.set(r.id, { textAt: r.textAt, words: Z.richText.words(texts.get(r.id)) });
+        info.set(r.id, { textAt: r.textAt, words: Z.richText.words(texts.get(r.id)), pages: Z.comic.pageCount(texts.get(r.id)) });
       } else if (l) {
-        info.set(r.id, { textAt: l.textAt, words: l.words });
+        info.set(r.id, { textAt: l.textAt, words: l.words, pages: l.pages });
       } else {
-        info.set(r.id, { textAt: 0, words: 0 });
+        info.set(r.id, { textAt: 0, words: 0, pages: 0 });
       }
     });
+    // Imágenes de las historietas que llegan: solo las que faltan aquí
+    const wanted = cleanImages(raw && raw.images, entries);
+    if (wanted.length) {
+      const have = await Z.booksDb.allImages();
+      await Z.booksDb.putImages(wanted.filter((im) => !have.has(im.id)));
+    }
     await Z.booksDb.putMany(entries);
     const summary = mergeRemote(raw, info);
     purgeTexts();
@@ -1042,6 +1304,7 @@
       return () => listeners.delete(fn);
     },
     getTask, addTask, updateTask, toggleDone, removeTask, restoreTask,
+    updateSeries, removeOccurrences, restoreOccurrences, setSeriesEnd, ensureSeries, visibleTasks,
     getProject, addProject, updateProject, removeProject, restoreProject, projectStats, projectComplete,
     getNote, addNote, updateNote, removeNote, restoreNote, sortedNotes,
     getCategory, addCategory, updateCategory, removeCategory, restoreCategory, noteColor,
@@ -1049,12 +1312,17 @@
     getBook, getChapter, chaptersOf, bookStats, sortedBooks, addBook, updateBook, removeBook, restoreBook,
     addChapter, updateChapter, moveChapter, removeChapter, restoreChapter, getChapterText, saveChapterText, purgeTexts, recoverDrafts,
     setProfile, exportJSON, importJSON, clearAll, loadSample, snapshot, mergeRemote,
-    exportFull, snapshotFull, mergeRemoteFull, onFlush,
+    exportFull, snapshotFull, mergeRemoteFull, onFlush, purgeImages,
   };
+
+  // Las tareas que se repiten crean sus próximos días al arrancar, al volver a la pestaña y cada media hora
+  ensureSeries();
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && ensureSeries());
+  setInterval(ensureSeries, 30 * 60 * 1000);
 
   // Al arrancar, se limpian los textos de capítulos que se borraron en una sesión anterior
   setTimeout(() => {
     purgeTexts();
-    recoverDrafts();
+    recoverDrafts().then(() => purgeImages()).catch(() => {});
   }, 1500);
 })();

@@ -264,6 +264,67 @@
     return { node: box, paint };
   }
 
+  /* ---------- Sonido de los avisos ---------- */
+
+  function soundBlock() {
+    const S = Z.sounds;
+    const pref = S.get();
+    const sel = h(
+      'select',
+      {
+        class: 'select', id: 'st-sound', 'aria-describedby': 'st-sound-hint',
+        onchange: () => {
+          S.set({ id: sel.value });
+          hint.textContent = (S.byId(sel.value) || {}).hint || '';
+          test();
+        },
+      },
+      S.list.map((s) => h('option', { value: s.id, selected: s.id === pref.id }, s.name))
+    );
+    const hint = h('p', { class: 'settings-note', id: 'st-sound-hint' }, (S.byId(pref.id) || {}).hint || '');
+    const volume = h('input', {
+      type: 'range', id: 'st-volume', min: '10', max: '100', step: '5', value: String(Math.round(pref.volume * 100)), 'aria-label': 'Volumen del aviso',
+      onchange: () => {
+        S.set({ volume: Number(volume.value) / 100 });
+        test();
+      },
+    });
+    const status = h('p', { class: 'settings-note', id: 'st-sound-status', role: 'status' });
+
+    async function test() {
+      const sound = S.byId(sel.value);
+      status.textContent = '';
+      if (sound.system) {
+        status.textContent = 'Con esta opción el sonido lo pone tu dispositivo. Usa «Probar aviso» más arriba para oírlo.';
+        return;
+      }
+      if (sound.silent) {
+        status.textContent = 'Los avisos aparecerán sin sonar.';
+        return;
+      }
+      const ok = await S.play();
+      if (!ok) status.textContent = S.supported ? 'No se pudo reproducir el sonido. Toca la pantalla y prueba otra vez.' : 'Este navegador no puede reproducir el sonido.';
+    }
+
+    return {
+      node: h(
+        'div',
+        { class: 'settings-block', id: 'st-sound-block' },
+        h('h3', null, 'Sonido de los avisos'),
+        h('div', { class: 'settings-line' }, h('label', { for: 'st-sound' }, 'Sonido'), sel),
+        hint,
+        h('div', { class: 'settings-line' }, h('label', { for: 'st-volume' }, 'Volumen'), volume),
+        h('div', { class: 'settings-row' }, h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'st-sound-test', onclick: test }, icon('volume'), 'Probar sonido')),
+        status,
+        h(
+          'p',
+          { class: 'settings-note' },
+          'El sonido de Zeus suena cuando Zeus está abierto, también en una pestaña o ventana en segundo plano. Con Zeus cerrado, el aviso lo muestra el sistema con su propio sonido: el navegador no permite cambiarlo desde la página. En Android puedes elegirlo en Ajustes del teléfono, en Aplicaciones, Chrome (o Zeus), Notificaciones.'
+        )
+      ),
+    };
+  }
+
   /* ---------- Datos del dispositivo ---------- */
 
   function dataBlock() {
@@ -445,6 +506,7 @@
     document.addEventListener('zeus:backup', onBackup);
     const stopStore = store.subscribe(onBackup);
     const reminders = remindersBlock();
+    const sound = soundBlock();
     const onPwa = () => install.paint();
     const onReminders = () => reminders.paint();
     document.addEventListener('zeus:pwa', onPwa);
@@ -475,6 +537,7 @@
         install.node,
         link.node,
         reminders.node,
+        sound.node,
         data.node,
         h(
           'div',

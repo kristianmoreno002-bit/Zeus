@@ -50,7 +50,8 @@
     actions().filter((a) => matches(a.label)).slice(0, query ? 4 : 20).forEach((a) => results.push(a));
     if (!words.length) return results;
 
-    s.tasks
+    store
+      .visibleTasks()
       .filter((t) => matches(t.title + ' ' + t.notes))
       .sort(store.compareTasks)
       .slice(0, 6)

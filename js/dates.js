@@ -38,6 +38,22 @@
   const todayISO = () => toISO(today());
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
+  /** Suma meses conservando el día; si ese día no existe (31 de febrero) usa el último del mes. */
+  function addMonthsKeepDay(d, n) {
+    const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
+    const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+    return new Date(t.getFullYear(), t.getMonth(), Math.min(d.getDate(), last));
+  }
+
+  /** Último día de una repetición diaria que empieza en `startISO`: 'semana', 'mes' o 'anio' (inclusive). */
+  function repeatEnd(startISO, preset) {
+    const start = parse(startISO);
+    if (preset === 'semana') return toISO(addDays(start, 6));
+    if (preset === 'mes') return toISO(addDays(addMonthsKeepDay(start, 1), -1));
+    if (preset === 'anio') return toISO(addDays(addMonthsKeepDay(start, 12), -1));
+    return null;
+  }
+
   const startOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
   const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
   const diffDays = (a, b) => Math.round((parse(a) - parse(b)) / 86400000);
@@ -147,7 +163,7 @@
 
   Z.dates = {
     DAYS_LONG, DAYS_SHORT, MONTHS_LONG, MONTHS_SHORT, WEEKDAYS_MON_FIRST,
-    toISO, parse, today, todayISO, addDays, addMonths, startOfMonth, startOfWeek,
+    toISO, parse, today, todayISO, addDays, addMonths, addMonthsKeepDay, repeatEnd, startOfMonth, startOfWeek,
     diffDays, monthGrid, long, short, relative, distance, dueText, monthTitle, weekTitle,
     formatTime, greeting, stamp,
   };

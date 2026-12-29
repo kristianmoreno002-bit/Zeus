@@ -65,6 +65,8 @@
     tasks.forEach((t) => {
       if (!t.date || t.status === 'done') return;
       const d = D.diffDays(t.date, todayISO);
+      // Una tarea que se repite cada día solo se avisa el día que toca: no diez avisos iguales de golpe
+      if (t.r && t.type !== 'evento' && d !== 0) return;
       if (t.type === 'evento') {
         if (d === 0 || d === 1) items.push({ kind: 'event', id: t.id, title: t.title, time: t.time || '', daysLeft: d });
       } else if (d >= -GRACE_DAYS && d <= windowDays) {

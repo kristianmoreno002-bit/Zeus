@@ -362,8 +362,12 @@
    * Cadena que llega de fuera (copia de seguridad, otro dispositivo): se pasa por el modelo, así solo quedan
    * campos válidos, y se recorta a los límites. Un texto plano solo se recorta.
    */
+  // Un capítulo de historieta se guarda en el mismo almacén: aquí solo se reconoce y se pasa a Z.comic
+  const comic = (str) => !!Z.comic && Z.comic.isDoc(str);
+
   function clean(str) {
     if (typeof str !== 'string') return '';
+    if (comic(str)) return Z.comic.clean(str);
     const L = limits();
     if (!isRich(str)) return str.slice(0, L.chars);
     if (str.length > L.markup * 2) str = str.slice(0, L.markup * 2); // no se analiza algo enorme
@@ -373,14 +377,14 @@
   }
 
   /** ¿Se puede guardar? El texto plano que se pasa de largo se recorta; con formato, lo guardado tiene un tope de tamaño. */
-  const fits = (str) => typeof str === 'string' && (!isRich(str) || str.length <= limits().markup);
+  const fits = (str) => (comic(str) ? Z.comic.fits(str) : typeof str === 'string' && (!isRich(str) || str.length <= limits().markup));
 
   /** Texto plano de una cadena guardada. */
-  const plainOf = (str) => (isRich(str) ? toPlain(parse(str)) : typeof str === 'string' ? str : '');
+  const plainOf = (str) => (comic(str) ? Z.comic.script(Z.comic.parse(str), false) : isRich(str) ? toPlain(parse(str)) : typeof str === 'string' ? str : '');
 
   const countWords = (text) => (text.match(/\S+/g) || []).length;
   /** Palabras de una cadena guardada. */
-  const words = (str) => countWords(plainOf(str));
+  const words = (str) => (comic(str) ? Z.comic.words(str) : countWords(plainOf(str)));
 
   /* ---------- Modelo → elementos de la página ---------- */
 

@@ -188,8 +188,21 @@
   background: var(--surface-2);
 }
 
+.segmented {
+  max-width: 100%;
+}
+
 .segmented__opt {
   position: relative;
+  min-width: 0;
+}
+
+/* En pantallas muy angostas (320 px) tres opciones no caben con el relleno normal */
+@media (max-width: 360px) {
+  .segmented:not(.segmented--sm) .segmented__opt span,
+  .segmented:not(.segmented--sm) .segmented__btn {
+    padding-inline: var(--s3);
+  }
 }
 
 .segmented__opt input {
@@ -2489,4 +2502,49 @@
   .note-expand {
     display: none;
   }
+}
+
+/* ---------- Tareas que se repiten ---------- */
+
+.meta--repeat {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.repeat {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+}
+
+.repeat__end {
+  display: grid;
+  gap: var(--s2);
+}
+
+.repeat__end .input[hidden],
+.repeat [hidden] {
+  display: none;
+}
+
+.repeat__note {
+  margin: 0;
+  min-height: 1.2em;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.scope-choices {
+  display: grid;
+  gap: var(--s2);
+  margin-block: var(--s4);
+}
+
+/* ---------- Sonido de los avisos ---------- */
+
+#st-volume {
+  width: min(220px, 100%);
+  accent-color: var(--accent);
 }

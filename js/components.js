@@ -26,7 +26,8 @@
   }
 
   function isOverdue(task) {
-    return task.type === 'tarea' && task.status !== 'done' && !!task.date && task.date < D.todayISO();
+    // Las que se repiten no se «atrasan»: un día sin hacer queda en el calendario, no se acumula
+    return task.type === 'tarea' && !task.repeat && task.status !== 'done' && !!task.date && task.date < D.todayISO();
   }
 
   function checkButton(task) {
@@ -63,6 +64,7 @@
       meta.push(h('span', { class: 'meta' + (isOverdue(task) ? ' is-overdue' : '') }, icon('calendar'), D.relative(task.date)));
     }
     if (task.time) meta.push(h('span', { class: 'meta' }, icon('clock'), D.formatTime(task.time)));
+    if (task.repeat) meta.push(h('span', { class: 'meta meta--repeat', title: 'Se repite todos los días' }, icon('repeat'), 'Diaria'));
     if (!isEvent && task.status === 'doing') meta.push(h('span', { class: 'meta meta--status' }, 'En curso'));
     if (showProject && project) meta.push(projectPill(project));
     const prio = priorityTag(task);

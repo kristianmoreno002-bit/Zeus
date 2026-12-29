@@ -60,8 +60,8 @@
     const q = fold(state.query).trim();
     const forFilter = (t) => FILTERS.find((f) => f.id === state.filter).test(t);
     return store
-      .get()
-      .tasks.filter((t) => t.type === 'tarea')
+      .visibleTasks()
+      .filter((t) => t.type === 'tarea')
       .filter((t) => (state.project === '' ? true : state.project === 'none' ? !t.projectId : t.projectId === state.project))
       .filter(forFilter)
       .filter((t) => !q || fold(t.title + ' ' + t.notes).includes(q))
@@ -98,7 +98,7 @@
 
   function render() {
     const projects = store.get().projects;
-    const base = store.get().tasks.filter((t) => t.type === 'tarea').filter((t) => (state.project === '' ? true : state.project === 'none' ? !t.projectId : t.projectId === state.project));
+    const base = store.visibleTasks().filter((t) => t.type === 'tarea').filter((t) => (state.project === '' ? true : state.project === 'none' ? !t.projectId : t.projectId === state.project));
 
     const results = h('div', { class: 'task-results' }, listContent());
     const refreshList = () => results.replaceChildren(listContent());

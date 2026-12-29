@@ -8,9 +8,11 @@ Es un sitio estático (HTML, CSS y JavaScript sin dependencias ni paso de compil
 
 - **Inicio** hecho de **widgets que cada persona elige y ordena**: Hoy, Vencen pronto, Atrasadas, Esta semana, Calendario, Tareas, Proyectos y Notas.
 - **Calendario** mensual y semanal. Las tareas se arrastran de un día a otro; las fechas límite de los proyectos aparecen marcadas.
-- **Tareas** con filtros, prioridad, hora y estado. **Notas** con guardado automático, **categorías** personalizables (Trabajo, Casa, Estudio… o las tuyas) y colores.
+- **Tareas** con filtros, prioridad, hora y estado, y **tareas que se repiten cada día** durante una semana, un mes, un año, para siempre o hasta una fecha. **Notas** con guardado automático, **categorías** personalizables (Trabajo, Casa, Estudio… o las tuyas) y colores.
 - **Notas artísticas**: además de la nota de texto, **mapa conceptual**, **método Cornell**, **tarjetas de estudio** (repaso espaciado) y **dibujo** (lápiz, formas geométricas, balde de pintura, borrador, deshacer y rehacer), todo sin servidor.
 - **Libros**: una sección tipo procesador de texto para escribir textos largos por capítulos, con guardado automático, **formato** (negrita, cursiva, subrayado, color, tamaño y tipo de letra), conteo de palabras y páginas, descarga en **Word (`.docx`)** y `.txt`, e impresión o PDF con formato.
+- **Cómics, manga y más** (también en Libros): historietas, cómics, manga, webtoon, cuento ilustrado y fotonovela, con **viñetas**, **imágenes** de tu galería, pegadas o arrastradas, **dibujo a mano**, **globos y cuadros de texto**, y descarga en PNG, `.cbz`, guion `.txt` y PDF.
+- **Sonido propio para los avisos** de Zeus (seis sonidos, volumen y prueba) para reconocerlos al oírlos.
 - **Proyectos** con tablero por estado. La **fecha límite es opcional**.
 - Búsqueda rápida (`Ctrl K`), tema claro y oscuro con **8 colores de fondo**, y copias de seguridad en un archivo.
 - **Aplicación instalable**, **modo sin conexión**, **avisos de vencimiento** y **vinculación entre dispositivos**.
@@ -65,6 +67,22 @@ Límites que conviene conocer, porque no hay ningún servidor que envíe notific
 
 **Sin saturar.** El aviso del día es el único que Zeus muestra por vencimientos, y no hay banners ni ventanas emergentes sobre la página. En Chrome y Edge de ordenador el aviso lleva `requireInteraction`: se queda en pantalla hasta que lo cierras, para no perderlo por un descuido (Firefox, Safari e iOS lo ignoran, y Android siempre permite deslizarlo). Los últimos 20 avisos mostrados se guardan en **Ajustes → Avisos de vencimiento → Historial de avisos** (plegado, en IndexedDB, solo en ese dispositivo). No hay botón de «posponer»: sin servidor no se puede programar un aviso a una hora exacta con la aplicación cerrada (Chrome abandonó las *Notification Triggers*), así que un «posponer» prometería algo que no se puede cumplir.
 
+## Sonido de los avisos
+
+`js/sounds.js` (`Z.sounds`) sintetiza los sonidos con **Web Audio** (sin archivos de audio): `zeus` (Rayo de Zeus), `campana`, `gota`, `arpa`, `pulso` y `cristal`, además de `sistema` (el del dispositivo) y `silencio`. La preferencia (`{ id, volume }`, por defecto `zeus` y 0,7) vive en `localStorage` (`zeus:sound`), **solo en este dispositivo**: no va en copias ni se pasa al vincular. En Ajustes → *Sonido de los avisos* hay lista, volumen y «Probar sonido».
+
+**Límite que no se puede saltar:** una notificación web **no admite un sonido propio**. Cuando Zeus está abierto (también en segundo plano o instalado), `reminders.js` muestra la notificación con `silent: true` y toca el sonido desde la página. Si Zeus está cerrado, el aviso lo genera el service worker y suena con el sonido del sistema; en Android se cambia en Ajustes del teléfono → Aplicaciones → Chrome → Notificaciones. `Z.sounds.play()` devuelve `true` solo si el `AudioContext` está activo (algunos navegadores exigen un toque previo); si no, el aviso conserva el sonido del sistema para no quedarse mudo.
+
+## Tareas que se repiten
+
+Al crear una tarea, **«Repetir → Todos los días»** y **«Termina»**: después de 1 semana, 1 mes o 1 año (`D.repeatEnd`), nunca, o un día elegido. Diseño: cada día es una **tarea real** (así se marca, edita y se combina al vincular como cualquier otra) con id determinista `o<serie>_<aaaammdd>` y el campo `repeat: { id, from, until }` (`until` es `null` si no termina).
+
+- **Ventana móvil:** `ensureSeries()` (al cargar, al volver a la pestaña y cada 30 minutos) mantiene creados los próximos **60 días** y los **30 anteriores** (tope de 3000 días creados). Las nuevas ocurrencias se clonan de la última existente y nacen con `modifiedAt: 0`, así que al combinar siempre gana una edición real. Si ya existe la tarea o su lápida, no se vuelve a crear (por eso borrar un día no lo resucita).
+- **Qué se ve:** `store.visibleTasks()` deja, por serie, la de hoy y la siguiente pendiente (listas, Inicio, buscador y asistente). El Calendario usa todas.
+- **Editar y borrar:** `updateSeries(id, patch, 'one' | 'following')`, `removeOccurrences(id, 'one' | 'following' | 'all')` y `restoreOccurrences(token)` para el *Deshacer*; `setSeriesEnd(id, hasta)` cambia el final.
+- Una tarea de una serie **no cuenta como atrasada** y **no pertenece a un proyecto** (`projectId` queda en `null`). El aviso de vencimiento solo considera la de hoy (`r: 1` en el resumen que lee el service worker).
+- Una versión anterior de Zeus vería cada día como una tarea suelta: actualiza todos los dispositivos antes de vincular.
+
 ## Vincular el teléfono y el computador
 
 **Ajustes → Vincular dispositivos** (allí aparece el código QR). No hay servidor ni cuenta: los dos dispositivos abren un canal directo entre sí (WebRTC) y se pasan los datos por él.
@@ -87,7 +105,7 @@ Cosas que conviene saber:
 
 El botón del chat (abajo a la derecha) abre un panel donde puedes escribir o elegir una pregunta: *¿Qué tengo pendiente?*, *¿Qué es lo más urgente?*, *¿Qué tengo hoy?*, *Atrasadas*, *Vence pronto*, *Proyectos*, *Mis notas*, *Mis libros*, *¿Cómo voy?*, *Copia de seguridad*, *Avisos*, o «busca» y una palabra para encontrar algo por su nombre o contenido. La insignia del botón cuenta lo atrasado y lo de hoy y se actualiza en cuanto creas o cambias algo.
 
-**No es una inteligencia artificial ni usa internet.** Reconoce de qué preguntas por palabras clave y responde calculando sobre los datos de este dispositivo (`js/assistant-core.js`), así que funciona sin conexión y no envía nada a ningún sitio. Entiende bastante bien las preguntas sobre tareas, proyectos, notas, **libros** (busca en los títulos de libros y capítulos y en los autores, no en el texto de los capítulos: ese vive aparte, en IndexedDB, y se lee de forma asíncrona), copias y avisos, pero no mantiene una conversación libre. Por ahora solo consulta: para crear o cambiar cosas se usan los botones de la aplicación. El orden de «lo más urgente» sale de la fecha y la prioridad (las de prioridad alta pesan dos días más; las de prioridad baja, uno menos) y los proyectos con fecha pesan un día más que una tarea.
+**No es una inteligencia artificial ni usa internet.** Reconoce de qué preguntas por palabras clave y responde calculando sobre los datos de este dispositivo (`js/assistant-core.js`), así que funciona sin conexión y no envía nada a ningún sitio. Entiende bastante bien las preguntas sobre tareas, proyectos, notas, **libros, cómics y manga** (filtra por tipo —«mis mangas»— y busca en los títulos de obras y capítulos y en los autores, no en el texto de los capítulos ni en los globos: eso vive aparte, en IndexedDB, y se lee de forma asíncrona), **tareas que se repiten**, copias y avisos, pero no mantiene una conversación libre. Por ahora solo consulta: para crear o cambiar cosas se usan los botones de la aplicación. El orden de «lo más urgente» sale de la fecha y la prioridad (las de prioridad alta pesan dos días más; las de prioridad baja, uno menos) y los proyectos con fecha pesan un día más que una tarea.
 
 **Siempre al día.** Cada respuesta se calcula en el momento con los datos actuales, así que lo que crees después de abrir Zeus aparece en la siguiente pregunta. Si al volver a abrir el panel hubo cambios (tareas, proyectos, notas, libros o capítulos nuevos, algo completado o editado, o un día nuevo), añade un resumen actualizado que empieza diciendo qué hay de nuevo.
 
@@ -126,7 +144,7 @@ Sección para escribir textos largos (una novela, un trabajo, un diario) en cap�
 
 **Dónde viven los datos (diseño híbrido).** Una sola clave de `localStorage` no aguanta un libro (≈5 MB para todo Zeus), así que se reparte:
 
-- **Fichas** en el almacén de siempre (`zeus:data:v1`, esquema **v4**): `books = [{ id, title, author, color, createdAt, modifiedAt }]` y `chapters = [{ id, bookId, title, order, words, textAt, createdAt, modifiedAt }]`. Son pequeñas, y se combinan al vincular y se borran con lápida (`book`, `chapter`) como todo lo demás.
+- **Fichas** en el almacén de siempre (`zeus:data:v1`, esquema **v4**): `books = [{ id, title, author, color, kind, createdAt, modifiedAt }]` (`kind`: `libro`, `comic`, `manga`, `historieta`, `webtoon`, `cuento` o `fotonovela`; se elige al crear y no cambia; uno desconocido pasa a `libro`) y `chapters = [{ id, bookId, title, order, words, pages, textAt, createdAt, modifiedAt }]` (`pages` solo cuenta en las historietas). Son pequeñas, y se combinan al vincular y se borran con lápida (`book`, `chapter`) como todo lo demás.
 - **Texto** de cada capítulo en **IndexedDB** (`zeus-books`, almacén `chapters`, registros `{ id, text }`), en `js/books-db.js` (`Z.booksDb`). Si IndexedDB no está disponible (algunos modos privados), cae a `localStorage` (`zeus:ch:<id>`) y se nota el límite de espacio.
 - `textAt` es la fecha del último cambio **del texto** (distinta de `modifiedAt`, que es la de la ficha: título u orden). Al combinar con otro dispositivo, el texto remoto solo pisa al local si su `textAt` es más reciente.
 
@@ -153,6 +171,20 @@ Sección para escribir textos largos (una novela, un trabajo, un diario) en cap�
 
 **Salidas.** *Descargar Word (.docx)*, *Descargar texto (.txt)* (título, autor y «Capítulo N. título», sin formato) e *Imprimir o PDF*, que construye `#print-book` (portada y un capítulo por página, con el formato de cada capítulo) y llama a `window.print()`; con `@media print` solo se ve ese bloque. Las letras que no estén instaladas en el equipo (por ejemplo la manuscrita en Linux) se sustituyen por otra al abrir o imprimir.
 
+## Cómics, manga e historias dibujadas
+
+Las obras que no son de texto (`kind` ≠ `libro`) usan el mismo árbol de rutas de Libros, pero el capítulo es una lista de **páginas** y se edita con `js/editors/comic-editor.js` (`Z.comicEditor`) en vez de la hoja de texto. Siguen la misma ruta de guardado, copia y combinación que los capítulos escritos.
+
+**Formato.** El capítulo se guarda como cadena en el mismo almacén de texto: la marca `<!--zc1-->` y a continuación JSON `{ pages: [{ id, els, ink }] }`. `js/comic.js` (`Z.comic`, lógica pura sin DOM) valida todo lo que llega de fuera (`parse`, `clean`): ids de 1 a 24 caracteres, duplicados descartados, colores hexadecimales, tamaños dentro de rango. Elementos (`els`): viñeta (`p`: posición, tamaño, imagen, ajuste, color y borde), imagen suelta (`i`) y globo (`b`: `habla`, `pensar`, `grito`, `susurro`, `caja` o `texto`, con texto de hasta 400 caracteres, cola, tamaño de letra, tipo de letra, negrita y color). `ink` son los trazos a mano (tres grosores). `js/rich-text.js` delega en `Z.comic` cuando la cadena lleva la marca, así que el guardado, los borradores y las copias no cambian.
+
+**Límites:** 100 páginas por capítulo, 80 elementos y 400 trazos por página, 12 000 puntos de dibujo, unos 700 000 caracteres por capítulo guardado. Una cadena enorme o con JSON roto se trata como un capítulo vacío.
+
+**Tipos y tamaños de página:** cómic 800×1200, manga 800×1130 (se lee de derecha a izquierda), historieta 1200×420, webtoon 800×2400, cuento ilustrado 1200×800 y fotonovela 800×800. Doce distribuciones de viñetas (`Z.comic.LAYOUTS`), cada tipo con la suya por defecto.
+
+**Imágenes.** No van dentro del capítulo: cada una se reduce (lado máximo de 1400 px; JPEG, o PNG si tiene transparencia) y se guarda aparte en el almacén `images` de la base `zeus-books` (que por eso sube a la **versión 2**; los capítulos de la versión 1 se conservan). El capítulo solo nombra la imagen. Entran por el selector de archivos (la galería), por **pegado** (`paste`, o el botón «Pegar imagen» con `navigator.clipboard.read`) o **arrastrando** un archivo. Una copia (`exportFull`) lleva `images: { id: dataURL }` solo con las imágenes que usan las historietas; al restaurar o combinar se validan (id, `data:image/jpeg|png;base64`, tamaño máximo y que las use algún capítulo recibido). `purgeImages()` borra, al arrancar, las que ya no usa ningún capítulo y tienen más de un día (y no hace nada si algún capítulo con páginas aún no se puede leer). Sin IndexedDB no se pueden añadir imágenes.
+
+**Dibujo en pantalla.** `js/comic-render.js` (`Z.comicRender`) convierte una página en SVG y lo comparten el editor, la impresión y las descargas (PNG con un `canvas`, `.cbz` con `Z.docx.zip`, guion con `Z.comic.script` y PDF con la impresión del navegador). El editor usa eventos de puntero (ratón, lápiz y dedo), deshacer y rehacer con instantáneas de todo el documento (hasta 40) y la herramienta *Desplazar* para mover la hoja en pantallas táctiles.
+
 ## Apariencia, Inicio y widgets
 
 - **Color de fondo.** Ocho paletas (Tormenta —la de siempre—, Rubí, Atardecer, Bosque, Océano, Amatista, Rosa y Grafito), cada una con versión clara y oscura. El **modo** (automático, claro, oscuro) y la **paleta** son independientes; se eligen en Ajustes. `js/boot-theme.js` los aplica en el `<head>` antes de pintar (atributos `data-theme` y `data-palette` de `<html>`) y guarda `zeus:theme` y `zeus:palette`.
@@ -163,12 +195,12 @@ Sección para escribir textos largos (una novela, un trabajo, un diario) en cap�
 
 ## Tus datos
 
-Se guardan en `localStorage` del navegador (clave `zeus:data:v1`); el texto de los libros va en IndexedDB (ver *Libros*), y los avisos usan además una pequeña base IndexedDB para que el service worker pueda leerlos. Nada sale del dispositivo salvo cuando tú vinculas otro dispositivo o descargas una copia.
+Se guardan en `localStorage` del navegador (clave `zeus:data:v1`); el texto de los libros y las imágenes de las historietas van en IndexedDB (ver *Libros* y *Cómics, manga e historias dibujadas*), y los avisos usan además una pequeña base IndexedDB para que el service worker pueda leerlos. Nada sale del dispositivo salvo cuando tú vinculas otro dispositivo o descargas una copia.
 
 - Borrar los datos del sitio desde el navegador borra Zeus. Descarga copias de vez en cuando.
 - **Copias de seguridad**: Ajustes → Tus datos → *Descargar copia*. Zeus recuerda cuándo fue la última (en una clave aparte, `zeus:backup:v1`, que no se comparte al vincular). Restaurar una copia **reemplaza** todo lo que hay.
 - **Único aviso: al salir.** Inicio no muestra ningún banner. Al intentar cerrar o recargar, Zeus pide confirmación (`beforeunload`) **solo si** hay cambios sin copiar **y** la última copia tiene 7 o más días (o nunca hubo copia y los datos tienen 3 o más días). Límites del navegador: el texto es genérico y no se puede cambiar ni añadirle un botón; solo sale si la página recibió antes un clic o una pulsación; y en teléfonos casi nunca funciona. Por eso, si eliges *Quedarte*, medio segundo después Zeus muestra un aviso pequeño con *Descargar copia*. En un teléfono con Zeus instalado y los avisos activados, al dejar la aplicación puede salir una notificación **silenciosa** (`tag: zeus-backup`, como mucho una cada 3 días) que abre Ajustes en «Tus datos» (ruta `#/copia`). Los umbrales son constantes al principio de `js/backup.js` (`EXIT_DAYS`, `FIRST_NUDGE_DAYS`, `PHONE_GAP_DAYS`). El estado de la última copia sigue visible en Ajustes y en el asistente.
-- **Guía de uso**: en Ajustes, con lo esencial siempre a la vista y una guía completa (qué puede borrar los datos, copias de seguridad, el aviso al salir, uso en varios dispositivos, avisos, categorías y colores, notas artísticas, libros, apariencia e Inicio, asistente, privacidad).
+- **Guía de uso**: en Ajustes, con lo esencial siempre a la vista y una guía completa (qué puede borrar los datos, copias de seguridad, el aviso al salir, uso en varios dispositivos, avisos, avisos y su sonido, tareas que se repiten, categorías y colores, notas artísticas, libros, cómics y manga, apariencia e Inicio, asistente, privacidad).
 - En Ajustes puedes pedir al navegador que no limpie los datos si falta espacio (*Pedir protección*); instalar la aplicación suele conseguirlo.
 - Cada navegador y cada perfil tienen sus propios datos: lo guardado en Chrome no aparece en Firefox salvo que lo vincules o restaures una copia.
 
@@ -189,7 +221,10 @@ css/
 js/
   config.js, dates.js      constantes y utilidades de fechas
   note-types.js            tipos de nota (mapa, Cornell, tarjetas, dibujo): límites, validación y texto
-  books-db.js              texto de los libros en IndexedDB (con respaldo en localStorage) y borradores
+  books-db.js              texto de los libros e imágenes de las historietas en IndexedDB (con respaldo en localStorage) y borradores
+  comic.js                 modelo de historietas: tipos, distribuciones, validación y guion (lógica pura)
+  comic-render.js          dibujo SVG de una página de historieta (editor, impresión y descargas)
+  sounds.js                sonidos de los avisos (Web Audio) y su preferencia
   rich-text.js             texto con formato de los capítulos: modelo, lectura segura y guardado (lógica pura)
   docx.js                  el libro como documento de Word (ZIP y XML hechos a mano)
   ui.js                    h() para construir el DOM, diálogos y avisos
@@ -209,7 +244,7 @@ js/
   qr.js                    dibujar y leer códigos QR
   sync.js, sync-panel.js   vinculación entre dispositivos
   router.js, main.js       rutas por hash y arranque
-  editors/                 un editor por tipo de nota artística (map, cornell, cards, draw, fill) y el de texto con formato de los libros (rich-editor)
+  editors/                 un editor por tipo de nota artística (map, cornell, cards, draw, fill) y el de texto con formato de los libros (rich-editor) y el de páginas de historieta (comic-editor)
   views/                   inicio, calendario, tareas, proyectos, notas, libros
   vendor/                  qrcode-generator y jsQR (licencias en LICENSES.md)
 assets/                    iconos de la aplicación y tipografías (licencia OFL)
@@ -218,7 +253,7 @@ tools/                     herramientas para quien edita el código (no se carga
 
 ## Si cambias el código
 
-El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v10` → `zeus-v11`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
+El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v11` → `zeus-v12`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
 
 Para probarlo en local necesitas un servidor, porque los service workers no funcionan desde `file://`:
 

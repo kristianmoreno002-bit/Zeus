@@ -2149,3 +2149,308 @@
     min-height: 1px;
   }
 }
+
+@media print {
+  #print-book .print-chapter--comic h2 {
+    margin-bottom: 0.6em;
+  }
+
+  #print-book .print-body--comic .cm-page {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 22cm;
+    margin: 0 0 0.8cm;
+    border: 1px solid #000;
+    break-inside: avoid;
+  }
+}
+
+/* ---------- Historietas, cómics y manga ---------- */
+
+.kind-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--s2);
+}
+
+.kind-opt {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.kind-opt input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.kind-opt__body {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.kind-opt input:checked + .kind-opt__body {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.kind-opt input:focus-visible + .kind-opt__body {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.kind-opt__name {
+  font-weight: 700;
+}
+
+.kind-opt__desc {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.book-card__kind,
+.book-head__kind {
+  align-self: flex-start;
+  margin: 0;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.cm-sheet {
+  width: 100%;
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: clamp(var(--s3), 3vw, var(--s5));
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--c);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+}
+
+.cm {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.cm__bar,
+.cm__pagebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.cm__pagebar {
+  justify-content: space-between;
+}
+
+.cm__tools {
+  flex-wrap: wrap;
+}
+
+.cm__add {
+  width: auto;
+  max-width: 100%;
+  min-height: 36px;
+  padding-block: 4px;
+}
+
+.cm__pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cm__page-btn {
+  display: inline-flex;
+  min-width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.cm__page-btn[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.cm__page-btn .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.cm__page-btn:disabled {
+  opacity: 0.5;
+}
+
+.cm__pageact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.cm__hint {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.cm__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s4);
+}
+
+@media (min-width: 1500px) {
+  .cm__main {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+  }
+}
+
+.cm__stage {
+  display: flex;
+  max-height: 78vh;
+  overflow: auto;
+  padding: var(--s3);
+  border-radius: var(--radius-m);
+  background: var(--surface-3);
+}
+
+.cm__stage:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cm-page {
+  display: block;
+  flex: none;
+  width: calc(100% * var(--cm-zoom, 1));
+  max-width: calc(46rem * var(--cm-zoom, 1));
+  height: auto;
+  margin-inline: auto;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 2px 14px rgba(10, 14, 40, 0.25);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+[data-kind="historieta"] .cm-page,
+[data-kind="cuento"] .cm-page {
+  max-width: calc(60rem * var(--cm-zoom, 1));
+}
+
+[data-kind="webtoon"] .cm-page {
+  max-width: calc(30rem * var(--cm-zoom, 1));
+}
+
+.cm-tool-select,
+.cm-tool-pen,
+.cm-tool-eraser {
+  touch-action: none;
+}
+
+.cm-tool-pen {
+  cursor: crosshair;
+}
+
+.cm-tool-eraser {
+  cursor: cell;
+}
+
+.cm-tool-select [data-id] {
+  cursor: move;
+}
+
+.cm-tool-select .cm-handle {
+  cursor: pointer;
+}
+
+.cm-tool-pan {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+.cm-tool-pan [data-id] {
+  pointer-events: none;
+}
+
+.cm__side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.cm__h {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.cm__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.cm__row--end {
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+}
+
+.cm__size {
+  min-width: 3.5rem;
+  text-align: center;
+  font-weight: 700;
+}
+
+.cm__status {
+  min-height: 1.2em;
+  margin: 0;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.cm.is-readonly .cm__stage {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+#cm-bold[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+@media (max-width: 860px) {
+  .cm__stage {
+    max-height: 70vh;
+  }
+}

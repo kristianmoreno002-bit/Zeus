@@ -44,7 +44,7 @@
   function context() {
     const s = Z.store.get();
     return {
-      state: s,
+      state: Object.assign({}, s, { tasks: Z.store.visibleTasks() }),
       today: D.todayISO(),
       name: s.profile.name,
       reminders: {
@@ -105,6 +105,7 @@
     if (proj) parts.push(proj);
     if (t.type === 'tarea' && t.priority === 'alta') parts.push('Prioridad alta');
     if (t.status === 'doing') parts.push('En curso');
+    if (t.repeat) parts.push('Se repite cada día');
     return { kind: 'task', id: t.id, title: t.title, meta: parts.join(' · '), tone: t.type === 'tarea' ? toneFor(t.date, c) : '', color: projectColor(c, t.projectId) };
   }
 
@@ -359,7 +360,7 @@
 
   function help() {
     return msg(
-      'Soy el asistente de Zeus. No uso internet ni inteligencia artificial: respondo con reglas sobre las tareas, proyectos, notas y libros de este dispositivo. Puedes preguntarme, por ejemplo:\n• qué tienes pendiente, hoy, mañana o esta semana\n• qué es lo más urgente o está atrasado\n• qué vence pronto, tus proyectos y tu avance\n• tus notas: «mis notas», «notas fijadas», «notas de esta semana», «notas de trabajo» (por categoría)\n• tus libros: «mis libros», «busca en mis libros viaje» (busco en los títulos de libros y capítulos y en los autores, no dentro del texto)\n• cómo están tus copias de seguridad y tus avisos\n• buscar algo por su nombre o contenido («busca factura», «busca en mis notas portafolio»)\nPor ahora solo consulto: para crear o cambiar cosas usa los botones de la app.',
+      'Soy el asistente de Zeus. No uso internet ni inteligencia artificial: respondo con reglas sobre las tareas, proyectos, notas y libros de este dispositivo. Puedes preguntarme, por ejemplo:\n• qué tienes pendiente, hoy, mañana o esta semana\n• qué es lo más urgente o está atrasado\n• qué vence pronto, tus proyectos y tu avance\n• tus notas: «mis notas», «notas fijadas», «notas de esta semana», «notas de trabajo» (por categoría)\n• tus libros y también tus cómics, mangas, historietas, webtoons, cuentos ilustrados y fotonovelas: «mis libros», «mis mangas», «busca en mis libros viaje» (busco en los títulos de las obras y de los capítulos y en los autores, no dentro del texto)\n• tus tareas que se repiten cada día: «tareas diarias», «qué se repite»\n• cómo están tus copias de seguridad y tus avisos\n• buscar algo por su nombre o contenido («busca factura», «busca en mis notas portafolio»)\nPor ahora solo consulto: para crear o cambiar cosas usa los botones de la app.',
       { chips: DEFAULT_CHIPS }
     );
   }
@@ -448,24 +449,36 @@
   const bookWords = (c, id) => chaptersOfBook(c, id).reduce((n, ch) => n + (ch.words || 0), 0);
   const bookLast = (c, b) => chaptersOfBook(c, b.id).reduce((t, ch) => Math.max(t, ch.modifiedAt || 0), b.modifiedAt || 0);
 
+  // Tipos de obra de la sección Libros: nombre en singular y plural, y las palabras con que se pregunta por ellos
+  const KIND_NAMES = {
+    libro: ['libro', 'libros'], comic: ['cómic', 'cómics'], manga: ['manga', 'mangas'], historieta: ['historieta', 'historietas'],
+    webtoon: ['webtoon', 'webtoons'], cuento: ['cuento ilustrado', 'cuentos ilustrados'], fotonovela: ['fotonovela', 'fotonovelas'],
+  };
+  const KIND_WORDS = { comic: 'comic', comics: 'comic', manga: 'manga', mangas: 'manga', historieta: 'historieta', historietas: 'historieta', webtoon: 'webtoon', webtoons: 'webtoon', cuento: 'cuento', cuentos: 'cuento', fotonovela: 'fotonovela', fotonovelas: 'fotonovela', ilustrado: null, ilustrados: null };
+  const kindOf = (b) => (KIND_NAMES[b.kind] ? b.kind : 'libro');
+  const isComicBook = (b) => kindOf(b) !== 'libro';
+  const bookPages = (c, id) => chaptersOfBook(c, id).reduce((n, ch) => n + (ch.pages || 0), 0);
+
   function bookItem(b, c) {
     const list = chaptersOfBook(c, b.id);
     const parts = [];
+    if (isComicBook(b)) parts.push(KIND_NAMES[kindOf(b)][0].replace(/^./, (x) => x.toUpperCase()));
     if (b.author) parts.push(b.author);
     parts.push(count(list.length, 'capítulo', 'capítulos'));
-    parts.push(count(bookWords(c, b.id), 'palabra', 'palabras'));
+    parts.push(isComicBook(b) ? count(bookPages(c, b.id), 'página', 'páginas') : count(bookWords(c, b.id), 'palabra', 'palabras'));
     parts.push(D.stamp(bookLast(c, b)));
     return { kind: 'book', id: b.id, title: bookName(b), meta: parts.join(' · '), tone: '', color: b.color };
   }
 
   function chapterItem(ch, b, c) {
     const i = chaptersOfBook(c, b.id).findIndex((x) => x.id === ch.id);
-    const parts = ['En «' + bookName(b) + '»', ch.words ? count(ch.words, 'palabra', 'palabras') : 'vacío', D.stamp(ch.textAt || ch.modifiedAt)];
+    const size = isComicBook(b) ? (ch.pages ? count(ch.pages, 'página', 'páginas') : 'vacío') : ch.words ? count(ch.words, 'palabra', 'palabras') : 'vacío';
+    const parts = ['En «' + bookName(b) + '»', size, D.stamp(ch.textAt || ch.modifiedAt)];
     return { kind: 'chapter', id: ch.id, bookId: b.id, title: chapterLabel(ch, Math.max(0, i)), meta: parts.join(' · '), tone: '', color: b.color };
   }
 
   // Palabras que acompañan a «libros» en la pregunta pero no son lo que se busca
-  const BOOK_FILLER = new Set(['ultimo', 'ultimos', 'ultima', 'ultimas', 'reciente', 'recientes', 'cual', 'cuales', 'cuantos', 'cuantas', 'hay', 'tienes', 'escribi', 'escrito', 'edite', 'editado', 'editaste', 'muestrame', 'mostrar', 'dime', 'dame', 'ver', 'lista', 'listar', 'palabras', 'paginas', 'novela', 'novelas', 'tesis', 'manuscrito', 'autor', 'revisa', 'revisar', 'abre', 'abrir', 'tienen', 'tiene', 'cuanto', 'cuanta', 'total', 'suman', 'todos', 'todas', 'llevo', 'escribo', 'escribiste', 'tengo']);
+  const BOOK_FILLER = new Set(['ultimo', 'ultimos', 'ultima', 'ultimas', 'reciente', 'recientes', 'cual', 'cuales', 'cuantos', 'cuantas', 'hay', 'tienes', 'escribi', 'escrito', 'edite', 'editado', 'editaste', 'muestrame', 'mostrar', 'dime', 'dame', 'ver', 'lista', 'listar', 'palabras', 'paginas', 'novela', 'novelas', 'tesis', 'manuscrito', 'autor', 'revisa', 'revisar', 'abre', 'abrir', 'comic', 'comics', 'manga', 'mangas', 'historieta', 'historietas', 'webtoon', 'webtoons', 'cuento', 'cuentos', 'ilustrado', 'ilustrados', 'fotonovela', 'fotonovelas', 'obra', 'obras', 'tienen', 'tiene', 'cuanto', 'cuanta', 'total', 'suman', 'todos', 'todas', 'llevo', 'escribo', 'escribiste', 'tengo']);
 
   const openBooksChip = { label: 'Abrir Libros', action: 'open-books' };
 
@@ -474,8 +487,15 @@
    * capítulos y en los autores; el texto de los capítulos no se mira (vive aparte, en otra base de datos).
    */
   function books(c, text) {
-    const all = booksOf(c).slice().sort((a, b) => bookLast(c, b) - bookLast(c, a));
-    if (!all.length) return msg('Todavía no tienes libros. Crea uno en la sección Libros para escribir textos largos por capítulos.', { chips: [openBooksChip, CHIPS.summary] });
+    const every = booksOf(c).slice().sort((a, b) => bookLast(c, b) - bookLast(c, a));
+    // «mis mangas», «cómics»…: si se nombra un tipo de obra, solo se miran esas obras
+    const asked = Array.from(new Set(text.split(/\s+/).map((w) => (Object.prototype.hasOwnProperty.call(KIND_WORDS, w) ? KIND_WORDS[w] : null)).filter(Boolean)));
+    const all = asked.length ? every.filter((b) => asked.includes(kindOf(b))) : every;
+    if (!every.length) return msg('Todavía no tienes libros. Crea uno en la sección Libros: puede ser un libro de texto por capítulos, o un cómic, manga, historieta, webtoon, cuento ilustrado o fotonovela.', { chips: [openBooksChip, CHIPS.summary] });
+    if (!all.length) {
+      const what = asked.map((k) => KIND_NAMES[k][1]).join(' ni ');
+      return msg('No tienes ' + what + ' todavía. En Libros, al crear una obra nueva eliges qué quieres hacer: ' + asked.map((k) => '«' + KIND_NAMES[k][0].replace(/^./, (x) => x.toUpperCase()) + '»').join(' o ') + '.', { chips: [openBooksChip, CHIPS.books, CHIPS.summary] });
+    }
 
     const recent = /\b(ultim\w*|reciente\w*)\b/.test(text);
     const words = tokens(text).filter((w) => !BOOK_FILLER.has(w));
@@ -484,10 +504,18 @@
 
     if (!words.length) {
       const chapters = (c.state.chapters || []).filter((ch) => all.some((b) => b.id === ch.bookId)).length;
-      const totalWords = all.reduce((n, b) => n + bookWords(c, b.id), 0);
+      const textBooks = all.filter((b) => !isComicBook(b));
+      const totalWords = textBooks.reduce((n, b) => n + bookWords(c, b.id), 0);
+      const totalPages = all.filter(isComicBook).reduce((n, b) => n + bookPages(c, b.id), 0);
+      const sizes = [];
+      if (textBooks.length) sizes.push(count(totalWords, 'palabra', 'palabras'));
+      if (totalPages || textBooks.length !== all.length) sizes.push(count(totalPages, 'página dibujada', 'páginas dibujadas'));
+      const mixed = all.some(isComicBook);
       let head;
-      if (recent) head = 'Lo último que escribiste está en **«' + bookName(all[0]) + '»**. Estos son tus libros, del más reciente al más antiguo';
-      else head = 'Tienes **' + count(all.length, 'libro', 'libros') + '** (' + count(chapters, 'capítulo', 'capítulos') + ' y ' + count(totalWords, 'palabra', 'palabras') + ')';
+      if (recent) head = mixed ? 'Lo último que trabajaste está en **«' + bookName(all[0]) + '»**. Estas son tus obras, de la más reciente a la más antigua' : 'Lo último que escribiste está en **«' + bookName(all[0]) + '»**. Estos son tus libros, del más reciente al más antiguo';
+      else if (!mixed) head = 'Tienes **' + count(all.length, 'libro', 'libros') + '** (' + count(chapters, 'capítulo', 'capítulos') + ' y ' + count(totalWords, 'palabra', 'palabras') + ')';
+      else if (asked.length) head = 'Tienes **' + count(all.length, KIND_NAMES[asked[0]][0], KIND_NAMES[asked[0]][1]) + '** (' + count(chapters, 'capítulo', 'capítulos') + ' y ' + sizes.join(' y ') + ')';
+      else head = 'Tienes **' + count(all.length, 'obra', 'obras') + '** en Libros (' + count(chapters, 'capítulo', 'capítulos') + ', ' + sizes.join(' y ') + ')';
       return msg(head + ':' + (all.length > shown ? ' Te muestro los primeros ' + shown + '; el resto está en Libros.' : ''), { items: all.slice(0, shown).map((b) => bookItem(b, c)), chips });
     }
 
@@ -509,6 +537,29 @@
     }
     const more = found.length - shown;
     return msg('Encontré **' + count(found.length, 'resultado', 'resultados') + '** en tus libros con «' + words.join(' ') + '»:' + (more > 0 ? ' Te muestro los primeros ' + shown + '.' : ''), { items: found.slice(0, shown), chips });
+  }
+
+  /* ---------- Tareas que se repiten ---------- */
+
+  /** Una línea por tarea que se repite: la ocurrencia de hoy o la próxima, y hasta cuándo sigue. */
+  function repeating(c) {
+    const seen = new Set();
+    const items = [];
+    c.state.tasks
+      .filter((t) => t.repeat)
+      .slice()
+      .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+      .forEach((t) => {
+        if (seen.has(t.repeat.id)) return;
+        seen.add(t.repeat.id);
+        const item = taskItem(t, c);
+        item.meta = item.meta.replace(' · Se repite cada día', '') + ' · ' + (t.repeat.until ? 'cada día hasta el ' + D.short(t.repeat.until) : 'cada día, sin fecha de fin');
+        items.push(item);
+      });
+    const chips = [CHIPS.today, CHIPS.summary, CHIPS.week];
+    if (!items.length) return msg('No tienes tareas que se repitan. Al crear una tarea, en «Repetir» elige «Todos los días» y dile hasta cuándo: una semana, un mes, un año o sin fin.', { chips });
+    const shown = MAX_ITEMS + 2;
+    return msg('Tienes **' + count(items.length, 'tarea que se repite', 'tareas que se repiten') + '** cada día. Te muestro la de hoy o la próxima de cada una' + (items.length > shown ? ' (las primeras ' + shown + ')' : '') + ':', { items: items.slice(0, shown), chips });
   }
 
   /* ---------- Búsqueda por nombre ---------- */
@@ -620,7 +671,8 @@
     { id: 'backup', test: /\b(copia|copias|respaldo|respaldos|respaldar|backup|perder|perdida|mis datos)\b/, run: backup },
     { id: 'reminders', test: /\b(aviso|avisos|notificacion|notificaciones|recordatorio|recordatorios|alarma|alarmas)\b/, run: reminders },
     { id: 'notes', test: /\b(nota|notas|apunte|apuntes)\b/, run: notes },
-    { id: 'books', test: /\b(libro|libros|capitulo|capitulos|novela|novelas|tesis|manuscrito|manuscritos)\b/, run: books },
+    { id: 'books', test: /\b(libro|libros|capitulo|capitulos|novela|novelas|tesis|manuscrito|manuscritos|comic|comics|manga|mangas|historieta|historietas|webtoon|webtoons|cuento|cuentos|fotonovela|fotonovelas)\b/, run: books },
+    { id: 'repeat', test: /\b(repite\w*|repiten|repetid\w*|repetir|repetic\w*|diaria\w*|todos los dias|cada dia)\b/, run: repeating },
     { id: 'overdue', test: /\b(atrasad\w*|vencid\w*|retrasad\w*|sin cumplir|me falta\w*)\b/, run: overdue },
     { id: 'nodate', test: /\bsin (fecha|plazo|vencimiento)\b/, run: noDate },
     { id: 'tomorrow', test: /\bmanana\b/, run: (c) => day(c, 1) },
@@ -644,7 +696,7 @@
       // «busca … en mis notas»: solo entre las notas
       if (/\b(nota|notas|apunte|apuntes)\b/.test(folded)) return notes(ctx, folded);
       // «busca … en mis libros»: en los títulos de libros y capítulos
-      if (/\b(libro|libros|capitulo|capitulos|novela|novelas)\b/.test(folded)) return books(ctx, folded);
+      if (/\b(libro|libros|capitulo|capitulos|novela|novelas|comic|comics|manga|mangas|historieta|historietas|webtoon|webtoons|cuento|cuentos|fotonovela|fotonovelas)\b/.test(folded)) return books(ctx, folded);
       return search(ctx, input, true) || msg('¿Qué quieres buscar? Escribe «busca» y una palabra del nombre de una tarea, proyecto, nota, libro o capítulo.', { chips: DEFAULT_CHIPS });
     }
     for (const intent of INTENTS) {

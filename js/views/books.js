@@ -15,6 +15,7 @@
   const D = Z.dates;
   const DB = Z.booksDb;
   const RT = Z.richText;
+  const CM = Z.comic;
 
   const SAVE_DELAY = 700;
   const isDesktop = () => window.matchMedia('(min-width: 861px)').matches;
@@ -26,9 +27,13 @@
     return p ? '≈ ' + nf(p) + ' ' + plural(p, 'página', 'páginas') : 'sin texto';
   };
   const bookName = (b) => b.title.trim() || 'Libro sin título';
+  const pagesCount = (n) => nf(n) + ' ' + plural(n, 'página', 'páginas');
+  const isComicBook = (book) => !!book && CM.isComic(book.kind);
   const statsText = (bookId) => {
     const s = store.bookStats(bookId);
-    return s.chapters + ' ' + plural(s.chapters, 'capítulo', 'capítulos') + ' · ' + wordsText(s.words) + ' · ' + pagesText(s.words);
+    const chapters = s.chapters + ' ' + plural(s.chapters, 'capítulo', 'capítulos');
+    if (s.comic) return chapters + ' · ' + (s.pages ? pagesCount(s.pages) : 'sin páginas');
+    return chapters + ' · ' + wordsText(s.words) + ' · ' + pagesText(s.words);
   };
 
   /* ---------- Guardado del capítulo abierto ---------- */
@@ -60,7 +65,7 @@
       if (s.paint) s.paint('big');
       if (!warned) {
         warned = true;
-        Z.ui.toast('El capítulo tiene demasiado formato para guardarlo. Quita colores o tamaños con «Quitar formato» o pasa parte a otro capítulo.', { timeout: 10000 });
+        Z.ui.toast(CM.isDoc(s.text) ? 'Este capítulo tiene demasiado contenido para guardarlo. Pasa páginas a otro capítulo o borra trazos y globos.' : 'El capítulo tiene demasiado formato para guardarlo. Quita colores o tamaños con «Quitar formato» o pasa parte a otro capítulo.', { timeout: 10000 });
         setTimeout(() => (warned = false), 30000);
       }
       return Promise.resolve();
@@ -115,14 +120,17 @@
     return h(
       'a',
       { class: 'book-card', href: '#/libros/' + book.id + (isDesktop() && first ? '/' + first.id : ''), 'data-book': book.id, style: { '--c': book.color } },
-      h('span', { class: 'book-card__spine', 'aria-hidden': 'true' }, icon('book')),
+      h('span', { class: 'book-card__spine', 'aria-hidden': 'true' }, icon(s.comic ? 'image' : 'book')),
       h(
         'span',
         { class: 'book-card__body' },
+        s.comic ? h('span', { class: 'book-card__kind', 'data-kind': book.kind }, CM.kind(book.kind).name) : null,
         h('span', { class: 'book-card__title' }, bookName(book)),
         book.author ? h('span', { class: 'book-card__author' }, book.author) : null,
-        h('span', { class: 'book-card__stats' }, s.chapters + ' ' + plural(s.chapters, 'capítulo', 'capítulos') + ' · ' + wordsText(s.words)),
-        h('span', { class: 'book-card__stats' }, pagesText(s.words) + ' · ' + D.stamp(s.last))
+        s.comic
+          ? h('span', { class: 'book-card__stats' }, s.chapters + ' ' + plural(s.chapters, 'capítulo', 'capítulos') + ' · ' + (s.pages ? pagesCount(s.pages) : 'sin páginas'))
+          : h('span', { class: 'book-card__stats' }, s.chapters + ' ' + plural(s.chapters, 'capítulo', 'capítulos') + ' · ' + wordsText(s.words)),
+        h('span', { class: 'book-card__stats' }, (s.comic ? '' : pagesText(s.words) + ' · ') + D.stamp(s.last))
       )
     );
   }
@@ -136,14 +144,14 @@
       h(
         'header',
         { class: 'page-head' },
-        h('div', null, h('h1', null, 'Libros'), h('p', { class: 'page-head__lead' }, 'Escribe textos largos por capítulos: una novela, una tesis, un diario. Se guardan solos en este dispositivo.')),
+        h('div', null, h('h1', null, 'Libros'), h('p', { class: 'page-head__lead' }, 'Escribe textos largos por capítulos o dibuja historietas, cómics y manga. Todo se guarda solo en este dispositivo.')),
         h('div', { class: 'page-head__actions' }, h('button', { class: 'btn btn--primary', type: 'button', id: 'book-new', onclick: create }, icon('plus'), 'Nuevo libro'))
       ),
       books.length
         ? h('div', { class: 'book-grid' }, books.map(bookCard))
         : Z.components.emptyState(
             'Aún no tienes libros',
-            'Crea uno, ponle título y empieza por el primer capítulo.',
+            'Crea uno, ponle título y empieza por el primer capítulo. También puedes hacer una historieta, un cómic o un manga.',
             h('button', { class: 'btn btn--primary', type: 'button', id: 'book-new-empty', onclick: create }, icon('plus'), 'Crear mi primer libro')
           )
     );
@@ -161,7 +169,9 @@
     const parts = [bookName(book).toUpperCase()];
     if (book.author) parts.push(book.author);
     for (let i = 0; i < list.length; i++) {
-      parts.push('\n\n' + chapterHeading(list[i], i) + '\n\n' + RT.plainOf(await store.getChapterText(list[i].id)).replace(/\s+$/, ''));
+      const raw = await store.getChapterText(list[i].id);
+      const body = CM.isDoc(raw) ? CM.script(CM.parse(raw), CM.kind(book.kind).rtl) : RT.plainOf(raw);
+      parts.push('\n\n' + chapterHeading(list[i], i) + '\n\n' + body.replace(/\s+$/, ''));
     }
     return parts.join('\n') + '\n';
   }
@@ -192,10 +202,42 @@
 
   const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-  /** format: 'txt' (texto sin formato) o 'docx' (Word, con negritas, colores, tamaños y letras). */
+  /** Todas las páginas de una historieta como imágenes PNG, para el archivo .cbz (el formato de los lectores de cómics). */
+  async function downloadComic(bookId) {
+    const book = store.getBook(bookId);
+    if (!book) return;
+    await flush();
+    const kind = CM.kind(book.kind);
+    const list = store.chaptersOf(bookId);
+    const files = [];
+    Z.ui.toast('Preparando las páginas…');
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const doc = CM.parse(await store.getChapterText(list[i].id));
+        const images = await Z.comicRender.loadImages(doc.pages);
+        for (let j = 0; j < doc.pages.length; j++) {
+          const blob = await Z.comicRender.toPng(doc.pages[j], { size: kind.page, images }, 1.5);
+          files.push({ name: 'c' + String(i + 1).padStart(2, '0') + '_p' + String(j + 1).padStart(3, '0') + '.png', data: new Uint8Array(await blob.arrayBuffer()) });
+        }
+      }
+    } catch (e) {
+      console.error(e);
+      Z.ui.toast('No se pudieron crear las imágenes de las páginas.');
+      return;
+    }
+    if (!files.length) {
+      Z.ui.toast('Esta obra todavía no tiene páginas.');
+      return;
+    }
+    saveBlob(new Blob([Z.docx.zip(files)], { type: 'application/vnd.comicbook+zip' }), fileName(book) + '.cbz');
+    Z.ui.toast(files.length + ' ' + plural(files.length, 'página descargada', 'páginas descargadas') + ' en un archivo .cbz');
+  }
+
+  /** format: 'txt' (texto sin formato; en una historieta, el guion), 'docx' (Word, solo libros) o 'cbz' (páginas como imágenes). */
   async function downloadBook(bookId, format) {
     const book = store.getBook(bookId);
     if (!book) return;
+    if (format === 'cbz') return downloadComic(bookId);
     if (format === 'docx') {
       const model = await bookModel(bookId);
       if (!model) return;
@@ -213,7 +255,7 @@
     }
     const text = await bookText(bookId);
     saveBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), fileName(book) + '.txt');
-    Z.ui.toast('Libro descargado como texto');
+    Z.ui.toast(isComicBook(book) ? 'Guion descargado como texto' : 'Libro descargado como texto');
   }
 
   /** Prepara una versión del libro pensada para el papel (portada y un capítulo por página nueva), con el formato del texto. */
@@ -225,8 +267,17 @@
     const sections = [];
     for (let i = 0; i < list.length; i++) {
       const body = h('div', { class: 'print-body' });
-      RT.render(RT.parse(await store.getChapterText(list[i].id)), body);
-      sections.push(h('section', { class: 'print-chapter' }, h('h2', null, chapterHeading(list[i], i)), body));
+      const raw = await store.getChapterText(list[i].id);
+      if (CM.isDoc(raw)) {
+        // Historieta: una página del libro por cada página dibujada
+        const doc = CM.parse(raw);
+        const images = await Z.comicRender.loadImages(doc.pages);
+        doc.pages.forEach((pg) => body.append(Z.comicRender.buildPage(pg, { size: CM.kind(book.kind).page, images })));
+        body.classList.add('print-body--comic');
+      } else {
+        RT.render(RT.parse(raw), body);
+      }
+      sections.push(h('section', { class: 'print-chapter' + (CM.isDoc(raw) ? ' print-chapter--comic' : '') }, h('h2', null, chapterHeading(list[i], i)), body));
     }
     const root = h(
       'div',
@@ -255,6 +306,8 @@
 
   /* ---------- Índice de capítulos ---------- */
 
+  const rowText = (book, c) => (isComicBook(book) ? (c.pages ? pagesCount(c.pages) : 'vacío') : c.words ? wordsText(c.words) : 'vacío');
+
   function chapterRow(book, c, i, list, currentId) {
     const label = c.title.trim() || 'Sin título';
     return h(
@@ -268,7 +321,7 @@
           'span',
           { class: 'chapter-row__text' },
           h('span', { class: 'chapter-row__title' + (c.title.trim() ? '' : ' is-empty'), 'data-row-title': c.id }, label),
-          h('span', { class: 'chapter-row__words', 'data-row-words': c.id }, c.words ? wordsText(c.words) : 'vacío')
+          h('span', { class: 'chapter-row__words', 'data-row-words': c.id }, rowText(book, c))
         )
       ),
       h(
@@ -307,6 +360,7 @@
       h(
         'div',
         { class: 'book-head', style: { '--c': book.color } },
+        isComicBook(book) ? h('p', { class: 'book-head__kind' }, CM.kind(book.kind).name) : null,
         h('h2', { class: 'book-head__title', id: 'book-title' }, bookName(book)),
         book.author ? h('p', { class: 'book-head__author' }, book.author) : null,
         h('p', { class: 'book-head__stats', id: 'book-stats' }, statsText(book.id))
@@ -316,8 +370,8 @@
         { class: 'book-actions' },
         h('button', { class: 'btn btn--primary btn--sm', type: 'button', id: 'book-add-chapter', onclick: () => newChapter(book) }, icon('plus'), 'Capítulo nuevo'),
         h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-edit', onclick: () => Z.bookDialog.open({ id: book.id }) }, icon('edit'), 'Editar libro'),
-        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-download-docx', onclick: () => downloadBook(book.id, 'docx') }, icon('download'), 'Descargar Word (.docx)'),
-        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-download', onclick: () => downloadBook(book.id, 'txt') }, icon('download'), 'Descargar texto (.txt)'),
+        isComicBook(book) ? h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-download-cbz', onclick: () => downloadBook(book.id, 'cbz') }, icon('download'), 'Descargar páginas (.cbz)') : h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-download-docx', onclick: () => downloadBook(book.id, 'docx') }, icon('download'), 'Descargar Word (.docx)'),
+        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-download', onclick: () => downloadBook(book.id, 'txt') }, icon('download'), isComicBook(book) ? 'Descargar guion (.txt)' : 'Descargar texto (.txt)'),
         h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'book-print', onclick: () => printBook(book.id) }, icon('print'), 'Imprimir o PDF')
       ),
       list.length
@@ -330,7 +384,8 @@
   function refreshIndex(bookId, chapterId) {
     const c = store.getChapter(chapterId);
     const row = document.querySelector('[data-row-words="' + chapterId + '"]');
-    if (c && row) row.textContent = c.words ? wordsText(c.words) : 'vacío';
+    const bk = store.getBook(bookId);
+    if (c && row) row.textContent = rowText(bk, c);
     const stats = document.getElementById('book-stats');
     if (stats) stats.textContent = statsText(bookId);
   }
@@ -358,8 +413,13 @@
       if (kind === 'saved') refreshIndex(book.id, chapter.id);
     };
     s.paint = paint;
+    const comic = isComicBook(book);
     const showCount = (w) => {
       counts.textContent = wordsText(w) + ' · ' + pagesText(w);
+    };
+    const showComicCount = () => {
+      const st = editor.stats();
+      counts.textContent = pagesCount(st.pages) + ' · ' + wordsText(st.words);
     };
 
     const title = h('input', {
@@ -381,19 +441,17 @@
     const countSoon = () => {
       clearTimeout(countTimer);
       countTimer = setTimeout(() => {
-        if (editor.surface.isConnected) showCount(DB.countWords(editor.plain()));
+        if (!editor.surface.isConnected) return;
+        if (comic) showComicCount();
+        else showCount(DB.countWords(editor.plain()));
       }, 250);
     };
     let limitWarned = false;
-    const editor = Z.richEditor.create({
+    const editor = (comic ? Z.comicEditor.create : Z.richEditor.create)({
+      kindId: book.kind,
       placeholder: s.text === null ? 'Cargando el capítulo…' : 'Escribe aquí. Se guarda solo.',
-      onInput: () => {
-        s.dirty = true;
-        paint('dirty');
-        countSoon();
-        clearTimeout(s.timer);
-        s.timer = setTimeout(() => save(s), SAVE_DELAY);
-      },
+      onChange: () => editorInput(),
+      onInput: () => editorInput(),
       onLimit: () => {
         if (limitWarned) return;
         limitWarned = true;
@@ -401,13 +459,21 @@
         Z.ui.toast('Este capítulo llegó al máximo de ' + nf(DB.limits.chars) + ' caracteres. Sigue en un capítulo nuevo.');
       },
     });
+    function editorInput() {
+      s.dirty = true;
+      paint('dirty');
+      countSoon();
+      clearTimeout(s.timer);
+      s.timer = setTimeout(() => save(s), SAVE_DELAY);
+    }
     s.editor = editor;
 
     const ready = (text) => {
-      editor.load(text);
-      editor.surface.setAttribute('data-placeholder', 'Escribe aquí. Se guarda solo.');
+      const loaded = editor.load(text); // la hoja de historieta carga sus imágenes y termina un poco después
+      if (!comic) editor.surface.setAttribute('data-placeholder', 'Escribe aquí. Se guarda solo.');
       editor.setEditable(true);
-      showCount(RT.words(text));
+      if (comic) Promise.resolve(loaded).then(() => editor.surface.isConnected && showComicCount());
+      else showCount(RT.words(text));
       if (s.sel) {
         editor.restoreOffsets(s.sel);
         s.sel = null;
@@ -416,12 +482,13 @@
     };
     if (s.text !== null) ready(s.text);
     else {
-      showCount(0);
+      if (comic) counts.textContent = '';
+      else showCount(0);
       store.getChapterText(chapter.id).then((text) => {
         if (s.text === null) s.text = text;
         if (session === s && editor.surface.isConnected) {
           ready(s.text);
-          if (isDesktop() && !RT.plainOf(s.text) && focusTitleOf !== chapter.id) editor.focus();
+          if (!comic && isDesktop() && !RT.plainOf(s.text) && focusTitleOf !== chapter.id) editor.focus();
         }
       });
     }
@@ -440,8 +507,10 @@
         counts,
         status
       ),
-      editor.toolbar,
-      h('div', { class: 'paper' }, h('p', { class: 'paper__kicker' }, 'Capítulo ' + (i + 1)), title, editor.surface),
+      comic ? null : editor.toolbar,
+      comic
+        ? h('div', { class: 'cm-sheet' }, h('p', { class: 'paper__kicker' }, 'Capítulo ' + (i + 1)), title, editor.node)
+        : h('div', { class: 'paper' }, h('p', { class: 'paper__kicker' }, 'Capítulo ' + (i + 1)), title, editor.surface),
       h(
         'div',
         { class: 'chapter-editor__foot' },
@@ -470,10 +539,10 @@
     if (!current) return;
     await flush();
     const fresh = store.getChapter(chapter.id);
-    if (fresh && fresh.words > 0) {
+    if (fresh && (fresh.words > 0 || fresh.pages > 0)) {
       const ok = await Z.ui.confirm({
         title: 'Eliminar el capítulo',
-        message: 'Se eliminará «' + (fresh.title.trim() || 'Sin título') + '» (' + wordsText(fresh.words) + '). Puedes deshacerlo justo después, pero no más tarde.',
+        message: 'Se eliminará «' + (fresh.title.trim() || 'Sin título') + '» (' + (isComicBook(book) ? pagesCount(fresh.pages) : wordsText(fresh.words)) + '). Puedes deshacerlo justo después, pero no más tarde.',
         confirmLabel: 'Eliminar capítulo',
         danger: true,
       });

@@ -49,7 +49,7 @@
   function minimalSnapshot() {
     const s = store.get();
     return {
-      tasks: s.tasks.map((t) => ({ id: t.id, title: t.title, type: t.type, date: t.date, time: t.time, status: t.status, projectId: t.projectId })),
+      tasks: s.tasks.map((t) => ({ id: t.id, title: t.title, type: t.type, date: t.date, time: t.time, status: t.status, projectId: t.projectId, r: t.repeat ? 1 : 0 })),
       projects: s.projects.map((p) => ({ id: p.id, name: p.name, dueDate: p.dueDate })),
     };
   }
@@ -69,7 +69,10 @@
   const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
 
   async function show(message) {
+    // El sonido elegido suena desde la página; si pudo sonar, el aviso va sin el sonido del sistema para no repetirlo
+    const sound = Z.sounds ? await Z.sounds.forNotification().catch(() => ({ silent: false })) : { silent: false };
     const options = {
+      silent: sound.silent,
       body: message.body,
       tag: 'zeus-digest',
       requireInteraction: true, // se queda hasta que lo cierres (Chrome y Edge en ordenador)
