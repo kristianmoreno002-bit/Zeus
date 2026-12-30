@@ -69,7 +69,7 @@
   function render() {
     const s = store.get();
     const todayISO = D.todayISO();
-    const items = store.itemsOnDate(todayISO);
+    const items = store.itemsOnDate(todayISO).filter((t) => !store.isResting(t));
     const overdue = store.overdue();
     const name = s.profile.name;
 

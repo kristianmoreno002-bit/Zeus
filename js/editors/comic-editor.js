@@ -137,8 +137,8 @@
       changed();
     }
 
-    const undoBtn = h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-undo', disabled: true, onclick: () => step(undo, redo) }, icon('undo'), 'Deshacer');
-    const redoBtn = h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-redo', disabled: true, onclick: () => step(redo, undo) }, icon('redo'), 'Rehacer');
+    const undoBtn = h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-undo', title: 'Deshacer', disabled: true, onclick: () => step(undo, redo) }, icon('undo'), h('span', { class: 'cm__lbl' }, 'Deshacer'));
+    const redoBtn = h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-redo', title: 'Rehacer', disabled: true, onclick: () => step(redo, undo) }, icon('redo'), h('span', { class: 'cm__lbl' }, 'Rehacer'));
     function step(from, to) {
       const last = from.pop();
       if (!last) return;
@@ -784,7 +784,7 @@
 
     const TOOLS = [['select', 'Seleccionar', 'pointer'], ['pen', 'Lápiz', 'brush'], ['eraser', 'Borrador', 'eraser'], ['pan', 'Desplazar', 'move']];
     const toolBtns = TOOLS.map(([id, label, ico]) =>
-      h('button', { class: 'segmented__btn', type: 'button', 'data-tool': id, 'aria-pressed': String(id === tool), onclick: () => setTool(id) }, icon(ico), ' ' + label)
+      h('button', { class: 'segmented__btn', type: 'button', 'data-tool': id, 'aria-pressed': String(id === tool), onclick: () => setTool(id) }, icon(ico), h('span', { class: 'cm__lbl' }, label))
     );
 
     function setTool(id) {
@@ -828,8 +828,8 @@
       h('div', { class: 'segmented cm__tools', role: 'group', 'aria-label': 'Herramienta' }, toolBtns),
       layoutSelect,
       balloonSelect,
-      h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-image', onclick: () => { pickFor = null; fileInput.click(); } }, icon('image'), 'Imagen'),
-      h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-paste', onclick: pasteButton }, icon('copy'), 'Pegar imagen'),
+      h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-image', title: 'Imagen', onclick: () => { pickFor = null; fileInput.click(); } }, icon('image'), h('span', { class: 'cm__lbl' }, 'Imagen')),
+      h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-paste', title: 'Pegar imagen', onclick: pasteButton }, icon('copy'), h('span', { class: 'cm__lbl' }, 'Pegar imagen')),
       undoBtn,
       redoBtn,
       zoomSelect,
@@ -845,10 +845,10 @@
         { class: 'cm__pageact' },
         h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-left', 'aria-label': 'Mover la página hacia atrás', onclick: () => movePage(-1) }, icon('chevron-left')),
         h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-right', 'aria-label': 'Mover la página hacia adelante', onclick: () => movePage(1) }, icon('chevron-right')),
-        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-dup-page', onclick: duplicatePage }, icon('copy'), 'Duplicar página'),
-        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-clear', onclick: clearPage }, 'Vaciar página'),
-        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-png', onclick: downloadPng }, icon('download'), 'Página en PNG'),
-        h('button', { class: 'btn btn--danger btn--sm', type: 'button', id: 'cm-del-page', onclick: deletePage }, icon('trash'), 'Eliminar página')
+        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-dup-page', title: 'Duplicar página', onclick: duplicatePage }, icon('copy'), h('span', { class: 'cm__lbl' }, 'Duplicar página')),
+        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-clear', title: 'Vaciar página', onclick: clearPage }, icon('eraser'), h('span', { class: 'cm__lbl' }, 'Vaciar página')),
+        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', id: 'cm-png', title: 'Descargar la página en PNG', onclick: downloadPng }, icon('download'), h('span', { class: 'cm__lbl' }, 'Página en PNG')),
+        h('button', { class: 'btn btn--danger btn--sm', type: 'button', id: 'cm-del-page', title: 'Eliminar página', onclick: deletePage }, icon('trash'), h('span', { class: 'cm__lbl' }, 'Eliminar página'))
       )
     );
 

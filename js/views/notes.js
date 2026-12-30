@@ -16,8 +16,8 @@
 
   const NONE = '__none'; // filtro «Sin categoría»
   const state = { query: '', cat: '' };
-  let wide = false; // «Ampliar»: el mapa o el dibujo ocupan todo el ancho (solo en pantallas grandes)
-  const isCanvasType = (t) => t === 'mapa' || t === 'dibujo';
+  let wide = false; // «Ampliar» del mapa: ocupa todo el ancho (solo en pantallas grandes). El dibujo tiene su propio «Ampliar» a pantalla completa (js/expand.js)
+  const isCanvasType = (t) => t === 'mapa';
   const isDesktop = () => window.matchMedia('(min-width: 861px)').matches;
 
   function noteItem(note, selectedId) {

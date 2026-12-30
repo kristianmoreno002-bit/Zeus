@@ -44,7 +44,7 @@
     ];
     const by = Object.fromEntries(buckets.map((b) => [b.id, b]));
     list.forEach((t) => {
-      if (t.status === 'done') return by.done.items.push(t);
+      if (t.status === 'done' && !store.isLingering(t)) return by.done.items.push(t);
       if (!t.date) return by.none.items.push(t);
       const diff = D.diffDays(t.date, today);
       if (diff < 0) by.overdue.items.push(t);
@@ -56,12 +56,17 @@
     return buckets.filter((b) => b.items.length);
   }
 
+  /** Las tareas diarias ya hechas descansan hasta su próximo día: solo se ven en «Hechas». */
+  const inLists = (t) => !store.isResting(t) || state.filter === 'hechas';
+
   function visible() {
     const q = fold(state.query).trim();
-    const forFilter = (t) => FILTERS.find((f) => f.id === state.filter).test(t);
+    // Una tarea diaria recién marcada se sigue viendo, marcada, un momento (en las listas donde estaba)
+    const forFilter = (t) => (store.isLingering(t) ? ['pendientes', 'hoy', 'todas'].includes(state.filter) : FILTERS.find((f) => f.id === state.filter).test(t));
     return store
       .visibleTasks()
       .filter((t) => t.type === 'tarea')
+      .filter(inLists)
       .filter((t) => (state.project === '' ? true : state.project === 'none' ? !t.projectId : t.projectId === state.project))
       .filter(forFilter)
       .filter((t) => !q || fold(t.title + ' ' + t.notes).includes(q))
@@ -129,7 +134,7 @@
           onclick: () => { state.filter = f.id; Z.router.render({ keepScroll: true }); },
         },
         f.label,
-        h('span', null, base.filter(f.test).length)
+        h('span', null, base.filter((t) => f.id === 'hechas' || !store.isResting(t)).filter(f.test).length)
       )
     );
 

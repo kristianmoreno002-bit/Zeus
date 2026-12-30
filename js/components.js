@@ -30,6 +30,13 @@
     return task.type === 'tarea' && !task.repeat && task.status !== 'done' && !!task.date && task.date < D.todayISO();
   }
 
+  /** Al marcar una tarea diaria: se dice cuándo vuelve y se puede deshacer. */
+  function repeatDoneToast(task) {
+    const next = store.nextOccurrence(task);
+    const when = !next ? 'Era la última de la serie.' : next.date === D.toISO(D.addDays(D.today(), 1)) ? 'Vuelve mañana.' : 'Vuelve el ' + D.short(next.date) + '.';
+    Z.ui.toast('«' + task.title + '» hecha por hoy. ' + when, { action: { label: 'Deshacer', onClick: () => store.toggleDone(task.id) } });
+  }
+
   function checkButton(task) {
     const done = task.status === 'done';
     return h(
@@ -43,7 +50,9 @@
         'data-focus-key': 'check-' + task.id,
         onclick: (e) => {
           e.stopPropagation();
+          const marking = !!task.repeat && task.status !== 'done';
           store.toggleDone(task.id);
+          if (marking) repeatDoneToast(task);
         },
       },
       icon('check')

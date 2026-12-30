@@ -31,13 +31,17 @@
 
   function hoy() {
     const todayISO = D.todayISO();
-    const items = store.itemsOnDate(todayISO);
+    const all = store.itemsOnDate(todayISO);
+    // Las tareas diarias que ya hiciste hoy descansan: no se quedan aquí, vuelven mañana
+    const items = all.filter((t) => !store.isResting(t));
     return card(
       'hoy', 'dash-today', 'Hoy', h('span', { class: 'muted' }, capitalize(D.long(todayISO))),
       C.quickAdd({ key: 'quick-dashboard', placeholder: 'Añade una tarea para hoy', defaults: { date: todayISO } }),
       items.length
         ? C.taskList(items, { showDate: false })
-        : C.emptyState('Nada programado para hoy', 'Escribe arriba para añadir una tarea o mira lo que viene en el calendario.')
+        : all.length
+          ? C.emptyState('Todo listo por hoy', 'Las tareas diarias que marcaste volverán mañana.')
+          : C.emptyState('Nada programado para hoy', 'Escribe arriba para añadir una tarea o mira lo que viene en el calendario.')
     );
   }
 
@@ -196,7 +200,7 @@
   /* ---------- Tareas ---------- */
 
   function tareas() {
-    const open = store.visibleTasks().filter((t) => t.type === 'tarea' && t.status !== 'done').sort(store.compareTasks);
+    const open = store.visibleTasks().filter((t) => t.type === 'tarea' && (t.status !== 'done' || store.isLingering(t))).sort(store.compareTasks);
     return card(
       'tareas', 'dash-tasks', 'Tareas', h('span', { class: 'muted' }, open.length + ' ' + plural(open.length, 'pendiente', 'pendientes')),
       open.length ? C.taskList(open.slice(0, LIST_LIMIT)) : C.emptyState('Todo al día', 'No tienes tareas pendientes.'),

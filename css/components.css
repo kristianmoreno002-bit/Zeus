@@ -2548,3 +2548,384 @@
   width: min(220px, 100%);
   accent-color: var(--accent);
 }
+
+/* ==========================================================================
+   Modo ampliado («Ampliar»): el editor ocupa toda la pantalla
+   ========================================================================== */
+
+body.has-expanded .assistant-fab {
+  display: none;
+}
+
+/* la página de detrás no se desplaza mientras se trabaja a pantalla completa */
+body.has-expanded .main {
+  overflow: hidden;
+}
+
+.draw__bar--view {
+  flex-wrap: nowrap;
+  margin-bottom: var(--s2);
+  gap: var(--s1);
+}
+
+.draw__bar--view .btn {
+  min-height: 36px;
+  padding: 0 var(--s3);
+  font-size: var(--fs-sm);
+}
+
+.draw__bar--view .icon-btn {
+  width: 36px;
+  height: 36px;
+}
+
+.draw__bar--view .expand-btn {
+  margin-left: auto;
+}
+
+.draw__zoom {
+  min-width: 4.5ch;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.draw__zoom-btn:disabled {
+  opacity: 0.4;
+}
+
+/* con zoom (o ampliado) el escenario se desplaza y centra el dibujo cuando sobra sitio */
+.draw__stage.is-zoomed {
+  display: flex;
+  max-height: 72vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.draw__stage.is-zoomed .draw__canvas {
+  flex: none;
+  margin: auto;
+}
+
+.draw__canvas.is-pan {
+  cursor: grab;
+}
+
+.draw.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: max(var(--s2), env(safe-area-inset-top)) max(var(--s2), env(safe-area-inset-right)) max(var(--s2), env(safe-area-inset-bottom)) max(var(--s2), env(safe-area-inset-left));
+  background: var(--bg);
+  overscroll-behavior: contain;
+}
+
+.draw.is-expanded > * {
+  flex: none;
+  margin: 0;
+}
+
+.draw.is-expanded .draw__stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+.draw.is-expanded .draw__msg:empty {
+  display: none;
+}
+
+@media (max-width: 520px) {
+  .draw.is-expanded .draw__btn-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .draw.is-expanded .draw__bar--foot .btn {
+    position: relative;
+    padding: 0 var(--s3);
+  }
+
+  .draw.is-expanded .draw__bar--foot {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (max-height: 520px) {
+  /* teléfono en horizontal: las acciones pasan a una columna a la izquierda y el dibujo gana altura */
+  .draw.is-expanded {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "tools tools view"
+      "shapes shapes shapes"
+      "foot stage stage"
+      "msg msg msg";
+    gap: var(--s1) var(--s2);
+  }
+
+  .draw.is-expanded .draw__bar--tools { grid-area: tools; }
+  .draw.is-expanded .draw__bar--shapes { grid-area: shapes; }
+  .draw.is-expanded .draw__bar--view { grid-area: view; }
+  .draw.is-expanded .draw__stage { grid-area: stage; }
+  .draw.is-expanded .draw__msg { grid-area: msg; }
+
+  .draw.is-expanded .draw__bar--foot {
+    grid-area: foot;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: flex-start;
+    overflow-y: auto;
+  }
+
+  .draw.is-expanded .draw__bar--foot .draw__usage {
+    display: none;
+  }
+
+  .draw.is-expanded .draw__bar--tools,
+  .draw.is-expanded .draw__bar--view {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .draw.is-expanded .draw__bar--tools > *,
+  .draw.is-expanded .draw__bar--view > * {
+    flex: none;
+  }
+
+  .draw.is-expanded .draw__modes {
+    width: auto;
+  }
+
+  .draw.is-expanded .draw__mode-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .draw.is-expanded .draw__modes .segmented__btn {
+    position: relative;
+    flex: none;
+  }
+
+  .draw.is-expanded .draw__btn-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .draw.is-expanded .draw__bar--foot .btn {
+    position: relative;
+    padding: 0 var(--s3);
+  }
+
+  .draw.is-expanded .draw__bar--view .expand-btn span {
+    display: none;
+  }
+}
+
+/* ---------- Libros ampliados ---------- */
+
+.text-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.text-zoom__val {
+  min-width: 4ch;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.text-zoom .icon-btn:disabled {
+  opacity: 0.4;
+}
+
+.chapter-editor__bar .expand-btn {
+  min-height: 36px;
+  padding: 0 var(--s3);
+  font-size: var(--fs-sm);
+}
+
+.chapter-editor.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  gap: var(--s2);
+  overflow: hidden;
+  padding: max(var(--s2), env(safe-area-inset-top)) max(var(--s2), env(safe-area-inset-right)) max(var(--s2), env(safe-area-inset-bottom)) max(var(--s2), env(safe-area-inset-left));
+  background: var(--bg);
+}
+
+.chapter-editor.is-expanded > * {
+  flex: none;
+}
+
+/* la hoja es lo único que se desplaza: la barra de formato se queda arriba */
+.chapter-editor.is-expanded .paper,
+.chapter-editor.is-expanded .cm-sheet {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.chapter-editor.is-expanded .paper {
+  max-width: 64rem;
+}
+
+.chapter-editor.is-expanded .paper__text,
+.chapter-editor.is-expanded .paper__rich {
+  min-height: 0;
+}
+
+.chapter-editor.is-expanded .chapter-editor__foot {
+  display: none;
+}
+
+.chapter-editor.is-expanded .cm__stage {
+  max-height: none;
+}
+
+.chapter-editor.is-expanded .books__back {
+  display: none;
+}
+
+/* el teclado del teléfono quita sitio: el editor ampliado se ajusta a lo que queda a la vista */
+.is-expanded.has-vv {
+  inset: var(--vvt, 0px) 0 auto 0;
+  height: var(--vvh, 100%);
+}
+
+/* la barra del capítulo ampliado cabe en una sola fila */
+.chapter-editor.is-expanded .chapter-editor__bar {
+  flex-wrap: nowrap;
+  gap: var(--s2);
+}
+
+.chapter-editor.is-expanded .chapter-counts {
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chapter-editor.is-expanded .chapter-status {
+  min-width: 0;
+  flex: none;
+  margin-left: 0;
+}
+
+.chapter-editor.is-expanded .chapter-editor__bar > .text-zoom,
+.chapter-editor.is-expanded .chapter-editor__bar > .expand-btn {
+  flex: none;
+}
+
+/* historieta ampliada: sin título (se cambia al reducir) y con la página lo más grande posible */
+.chapter-editor.is-expanded .cm-sheet {
+  padding: var(--s2);
+  border-top-width: 2px;
+}
+
+.chapter-editor.is-expanded .cm-sheet > .paper__kicker,
+.chapter-editor.is-expanded .cm-sheet > .paper__title {
+  display: none;
+}
+
+@media (max-width: 600px), (max-height: 520px) {
+  /* en el teléfono, las herramientas de la historieta ampliada se reducen a iconos y ocupan pocas filas */
+  .chapter-editor.is-expanded .cm__lbl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .chapter-editor.is-expanded .cm .btn,
+  .chapter-editor.is-expanded .cm .segmented__btn {
+    position: relative;
+  }
+
+  .chapter-editor.is-expanded .cm .btn--sm {
+    min-width: 40px;
+    justify-content: center;
+    padding: 0 var(--s2);
+  }
+
+  .chapter-editor.is-expanded .cm__tools {
+    width: 100%;
+  }
+
+  .chapter-editor.is-expanded .cm__tools .segmented__btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .chapter-editor.is-expanded .cm__bar > select {
+    min-width: 0;
+    flex: 1 1 8rem;
+  }
+
+  .chapter-editor.is-expanded .cm__pageact {
+    flex-wrap: wrap;
+    gap: var(--s1);
+  }
+}
+
+@media (max-height: 520px) {
+  /* teléfono en horizontal: las páginas y sus acciones en una sola fila que se desliza; las herramientas pasan a la fila de debajo si no caben */
+  .chapter-editor.is-expanded .cm__pagebar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .chapter-editor.is-expanded .cm__pagebar > * {
+    flex: none;
+  }
+
+  .chapter-editor.is-expanded .cm__tools {
+    width: auto;
+  }
+
+  .chapter-editor.is-expanded .cm__pages {
+    flex-wrap: nowrap;
+  }
+
+  .chapter-editor.is-expanded .cm__pageact {
+    flex-wrap: nowrap;
+  }
+
+  .chapter-editor.is-expanded .cm__bar > select {
+    min-width: 9rem;
+    flex: 1 1 9rem;
+  }
+
+  .chapter-editor.is-expanded .cm__hint {
+    display: none;
+  }
+}

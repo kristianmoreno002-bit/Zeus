@@ -263,9 +263,106 @@
       paintInfo();
     }
 
+    /* ---------- Zoom y desplazamiento ---------- */
+
+    const ZOOM_MIN = 0.4;
+    const ZOOM_MAX = 6;
+    let zoom = 1; // 1 = el lienzo ocupa todo el ancho
+    const pointers = new Map(); // dedos que tocan ahora el lienzo: id → [x, y]
+    let pinch = null;
+    let stage; // el escenario: se crea más abajo, junto a la barra, antes de que se use
+
+    const expanded = () => root.classList.contains('is-expanded');
+
+    /** Zoom con el que se ve el dibujo entero: en pantalla ampliada cabe también a lo alto. */
+    function fitZoom() {
+      if (!expanded()) return 1;
+      const sw = stage.clientWidth;
+      const sh = stage.clientHeight;
+      if (!sw || !sh) return 1;
+      return Math.max(ZOOM_MIN, Math.min(1, ((sh - 4) * (L.w / L.h)) / sw));
+    }
+
+    /** El escenario se centra y se desplaza solo cuando el zoom no es 100 % o está ampliado. */
+    function syncStage() {
+      stage.classList.toggle('is-zoomed', Math.abs(zoom - 1) > 0.001 || expanded());
+    }
+
+    /** Cambia el zoom manteniendo quieto el punto de la pantalla (cx, cy); sin punto, el centro del escenario. */
+    function setZoom(next, cx, cy) {
+      const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, next));
+      const box = stage.getBoundingClientRect();
+      const px = cx === undefined ? box.left + box.width / 2 : cx;
+      const py = cy === undefined ? box.top + box.height / 2 : cy;
+      const before = canvas.getBoundingClientRect();
+      const u = before.width ? (px - before.left) / before.width : 0.5;
+      const v = before.height ? (py - before.top) / before.height : 0.5;
+      zoom = z;
+      canvas.style.width = z * 100 + '%';
+      syncStage();
+      const after = canvas.getBoundingClientRect();
+      // el punto (u, v) del dibujo tiene que seguir bajo (px, py)
+      stage.scrollLeft += after.left + u * after.width - px;
+      stage.scrollTop += after.top + v * after.height - py;
+      paintZoom();
+    }
+
+    function paintZoom() {
+      zoomLabel.textContent = Math.round(zoom * 100) + ' %';
+      zoomOut.disabled = zoom <= ZOOM_MIN + 0.001;
+      zoomIn.disabled = zoom >= ZOOM_MAX - 0.001;
+    }
+
+    function resetView() {
+      zoom = fitZoom();
+      canvas.style.width = zoom * 100 + '%';
+      syncStage();
+      stage.scrollLeft = 0;
+      stage.scrollTop = 0;
+      paintZoom();
+    }
+
+    /** Dos dedos: acercar y alejar pellizcando, y mover el dibujo. */
+    function pinchGeometry() {
+      const [a, b] = Array.from(pointers.values());
+      return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
+    }
+
+    function startPinch(firstId) {
+      if (gesture) end({ type: 'pointercancel', pointerId: firstId }, true); // lo que se estaba trazando no cuenta
+      const g = pinchGeometry();
+      const box = canvas.getBoundingClientRect();
+      pinch = { d0: g.d, z0: zoom, u: (g.x - box.left) / box.width, v: (g.y - box.top) / box.height };
+    }
+
+    function movePinch() {
+      const g = pinchGeometry();
+      const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, pinch.z0 * (g.d / pinch.d0)));
+      zoom = z;
+      canvas.style.width = z * 100 + '%';
+      syncStage();
+      const box = canvas.getBoundingClientRect();
+      stage.scrollLeft += box.left + pinch.u * box.width - g.x;
+      stage.scrollTop += box.top + pinch.v * box.height - g.y;
+      paintZoom();
+    }
+
     canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
+      if (e.pointerType === 'touch') {
+        pointers.set(e.pointerId, [e.clientX, e.clientY]);
+        if (pointers.size >= 2) {
+          canvas.setPointerCapture(e.pointerId);
+          if (pointers.size === 2) startPinch(Array.from(pointers.keys())[0]);
+          return;
+        }
+      }
+      if (tool.mode === 'pan') {
+        canvas.setPointerCapture(e.pointerId);
+        gesture = { mode: 'pan', x0: e.clientX, y0: e.clientY, sl: stage.scrollLeft, st: stage.scrollTop };
+        return;
+      }
       const [x, y] = point(e);
       if (tool.mode === 'bucket') {
         bucket(x, y);
@@ -300,7 +397,17 @@
     });
 
     canvas.addEventListener('pointermove', (e) => {
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pinch) {
+        if (pointers.size >= 2) movePinch();
+        return;
+      }
       if (!gesture) return;
+      if (gesture.mode === 'pan') {
+        stage.scrollLeft = gesture.sl - (e.clientX - gesture.x0);
+        stage.scrollTop = gesture.st - (e.clientY - gesture.y0);
+        return;
+      }
       const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
       (events.length ? events : [e]).forEach((ev) => {
         const [x, y] = point(ev);
@@ -340,11 +447,15 @@
       });
     });
 
-    function end(e) {
+    /** Termina el gesto en curso. `keepFinger`: el dedo sigue en la pantalla (empieza un pellizco). */
+    function end(e, keepFinger) {
+      if (!keepFinger) pointers.delete(e.pointerId);
+      if (pinch && pointers.size < 2) pinch = null;
       if (!gesture) return;
       const g = gesture;
       gesture = null;
       if (canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+      if (g.mode === 'pan') return;
       if (e.type === 'pointercancel' && (g.mode === 'pen' || g.mode === 'shape')) {
         g.el.remove();
         hint.style.display = isEmpty() ? '' : 'none';
@@ -383,8 +494,8 @@
       save();
       paintInfo();
     }
-    canvas.addEventListener('pointerup', end);
-    canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('pointerup', (e) => end(e));
+    canvas.addEventListener('pointercancel', (e) => end(e));
 
     /* ---------- Barra de herramientas ---------- */
 
@@ -396,15 +507,17 @@
       { mode: 'shape', label: 'Formas', ico: 'shapes' },
       { mode: 'bucket', label: 'Balde', ico: 'bucket' },
       { mode: 'eraser', label: 'Borrador', ico: 'eraser' },
+      { mode: 'pan', label: 'Mover', ico: 'move' },
     ];
     function setMode(mode) {
       tool.mode = mode;
       modes.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
       canvas.classList.toggle('is-erasing', mode === 'eraser');
       canvas.classList.toggle('is-bucket', mode === 'bucket');
+      canvas.classList.toggle('is-pan', mode === 'pan');
       shapeBar.hidden = mode !== 'shape';
-      widthBox.hidden = mode === 'bucket' || mode === 'eraser';
-      say('');
+      widthBox.hidden = mode === 'bucket' || mode === 'eraser' || mode === 'pan';
+      say(mode === 'pan' ? 'Arrastra para mover el dibujo. También puedes mover con dos dedos y acercar o alejar pellizcando.' : '');
     }
     const modeBtn = (m) =>
       h('button', { class: 'segmented__btn', type: 'button', 'data-mode': m.mode, 'aria-pressed': String(tool.mode === m.mode), title: m.label, onclick: () => setMode(m.mode) }, icon(m.ico), h('span', { class: 'draw__mode-label' }, m.label));
@@ -490,7 +603,7 @@
         },
       },
       icon('undo'),
-      'Deshacer'
+      h('span', { class: 'draw__btn-text' }, 'Deshacer')
     );
     const redoBtn = h(
       'button',
@@ -506,7 +619,7 @@
         },
       },
       icon('redo'),
-      'Rehacer'
+      h('span', { class: 'draw__btn-text' }, 'Rehacer')
     );
     const clearBtn = h(
       'button',
@@ -522,7 +635,7 @@
         },
       },
       icon('trash'),
-      'Borrar todo'
+      h('span', { class: 'draw__btn-text' }, 'Borrar todo')
     );
 
     /** Pinta el dibujo en un lienzo 2D: fondo blanco, zonas pintadas y luego trazos. */
@@ -571,23 +684,60 @@
         setTimeout(() => URL.revokeObjectURL(url), 2000);
       }, 'image/png');
     }
-    const exportBtn = h('button', { class: 'btn btn--ghost', type: 'button', id: 'draw-export', disabled: true, onclick: exportPng }, icon('download'), 'Descargar PNG');
+    const exportBtn = h('button', { class: 'btn btn--ghost', type: 'button', id: 'draw-export', disabled: true, onclick: exportPng }, icon('download'), h('span', { class: 'draw__btn-text' }, 'Descargar PNG'));
 
-    const root = h(
-      'div',
-      { class: 'draw' },
+    /* ---------- Barra de vista: zoom y pantalla ampliada ---------- */
+
+    const zoomOut = h('button', { class: 'icon-btn draw__zoom-btn', type: 'button', id: 'draw-zoom-out', title: 'Alejar', 'aria-label': 'Alejar', onclick: () => { autoFit = false; setZoom(zoom / 1.25); } }, icon('minus'));
+    const zoomIn = h('button', { class: 'icon-btn draw__zoom-btn', type: 'button', id: 'draw-zoom-in', title: 'Acercar', 'aria-label': 'Acercar', onclick: () => { autoFit = false; setZoom(zoom * 1.25); } }, icon('plus'));
+    const zoomLabel = h('span', { class: 'draw__zoom', id: 'draw-zoom', role: 'status', 'aria-live': 'polite', title: 'Zoom. Con el dedo: pellizca para acercar o alejar' }, '100 %');
+    const fitBtn = h('button', { class: 'btn btn--ghost', type: 'button', id: 'draw-fit', title: 'Ver el dibujo entero', onclick: () => { autoFit = true; resetView(); } }, 'Ajustar');
+    let autoFit = true; // mientras no se toque el zoom, el dibujo se reajusta al girar el teléfono
+    const root = h('div', { class: 'draw' });
+    const expandBtn = Z.expand.attach(root, (isOn) => {
+      // el escenario cambió de tamaño: se vuelve a ver el dibujo entero
+      autoFit = true;
+      resetView();
+    });
+    const viewBar = h('div', { class: 'draw__bar draw__bar--view', role: 'group', 'aria-label': 'Vista' }, zoomOut, zoomLabel, zoomIn, fitBtn, expandBtn);
+
+    stage = h('div', { class: 'draw__stage' }, canvas);
+    root.append(
       h(
         'div',
-        { class: 'draw__bar' },
+        { class: 'draw__bar draw__bar--tools' },
         h('div', { class: 'segmented draw__modes', role: 'group', 'aria-label': 'Herramienta' }, modes),
         h('div', { class: 'swatches swatches--sm', role: 'radiogroup', 'aria-label': 'Color' }, colors),
         widthBox
       ),
       shapeBar,
-      h('div', { class: 'draw__stage' }, canvas),
+      viewBar,
+      stage,
       msg,
       h('div', { class: 'draw__bar draw__bar--foot' }, undoBtn, redoBtn, clearBtn, exportBtn, usage)
     );
+
+    // Ctrl/⌘ + rueda: zoom hacia el puntero (como en cualquier editor); la rueda sola sigue desplazando la página
+    stage.addEventListener(
+      'wheel',
+      (e) => {
+        if (!(e.ctrlKey || e.metaKey)) return;
+        e.preventDefault();
+        autoFit = false;
+        setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX, e.clientY);
+      },
+      { passive: false }
+    );
+    // al girar el teléfono o cambiar el tamaño de la ventana, el dibujo entero vuelve a caber
+    if (typeof ResizeObserver === 'function') {
+      let last = '';
+      new ResizeObserver(() => {
+        const key = stage.clientWidth + 'x' + stage.clientHeight;
+        if (key === last) return;
+        last = key;
+        if (autoFit && expanded()) resetView();
+      }).observe(stage);
+    }
 
     // Ctrl+Z / Ctrl+Y (o Ctrl+Mayús+Z) cuando el foco está en la barra de herramientas
     root.addEventListener('keydown', (e) => {

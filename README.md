@@ -9,8 +9,8 @@ Es un sitio estático (HTML, CSS y JavaScript sin dependencias ni paso de compil
 - **Inicio** hecho de **widgets que cada persona elige y ordena**: Hoy, Vencen pronto, Atrasadas, Esta semana, Calendario, Tareas, Proyectos y Notas.
 - **Calendario** mensual y semanal. Las tareas se arrastran de un día a otro; las fechas límite de los proyectos aparecen marcadas.
 - **Tareas** con filtros, prioridad, hora y estado, y **tareas que se repiten cada día** durante una semana, un mes, un año, para siempre o hasta una fecha. **Notas** con guardado automático, **categorías** personalizables (Trabajo, Casa, Estudio… o las tuyas) y colores.
-- **Notas artísticas**: además de la nota de texto, **mapa conceptual**, **método Cornell**, **tarjetas de estudio** (repaso espaciado) y **dibujo** (lápiz, formas geométricas, balde de pintura, borrador, deshacer y rehacer), todo sin servidor.
-- **Libros**: una sección tipo procesador de texto para escribir textos largos por capítulos, con guardado automático, **formato** (negrita, cursiva, subrayado, color, tamaño y tipo de letra), conteo de palabras y páginas, descarga en **Word (`.docx`)** y `.txt`, e impresión o PDF con formato.
+- **Notas artísticas**: además de la nota de texto, **mapa conceptual**, **método Cornell**, **tarjetas de estudio** (repaso espaciado) y **dibujo** (lápiz, formas geométricas, balde de pintura, borrador, deshacer y rehacer; con **modo «Ampliar» a pantalla completa**, zoom, **pellizco** y herramienta «Mover» para dibujar con detalle desde el teléfono), todo sin servidor.
+- **Libros**: una sección tipo procesador de texto para escribir textos largos por capítulos, con guardado automático, **formato** (negrita, cursiva, subrayado, color, tamaño y tipo de letra), **modo «Ampliar» a pantalla completa y zoom del texto** (también para historietas), conteo de palabras y páginas, descarga en **Word (`.docx`)** y `.txt`, e impresión o PDF con formato.
 - **Cómics, manga y más** (también en Libros): historietas, cómics, manga, webtoon, cuento ilustrado y fotonovela, con **viñetas**, **imágenes** de tu galería, pegadas o arrastradas, **dibujo a mano**, **globos y cuadros de texto**, y descarga en PNG, `.cbz`, guion `.txt` y PDF.
 - **Sonido propio para los avisos** de Zeus (seis sonidos, volumen y prueba) para reconocerlos al oírlos.
 - **Proyectos** con tablero por estado. La **fecha límite es opcional**.
@@ -78,7 +78,8 @@ Límites que conviene conocer, porque no hay ningún servidor que envíe notific
 Al crear una tarea, **«Repetir → Todos los días»** y **«Termina»**: después de 1 semana, 1 mes o 1 año (`D.repeatEnd`), nunca, o un día elegido. Diseño: cada día es una **tarea real** (así se marca, edita y se combina al vincular como cualquier otra) con id determinista `o<serie>_<aaaammdd>` y el campo `repeat: { id, from, until }` (`until` es `null` si no termina).
 
 - **Ventana móvil:** `ensureSeries()` (al cargar, al volver a la pestaña y cada 30 minutos) mantiene creados los próximos **60 días** y los **30 anteriores** (tope de 3000 días creados). Las nuevas ocurrencias se clonan de la última existente y nacen con `modifiedAt: 0`, así que al combinar siempre gana una edición real. Si ya existe la tarea o su lápida, no se vuelve a crear (por eso borrar un día no lo resucita).
-- **Qué se ve:** `store.visibleTasks()` deja, por serie, la de hoy y la siguiente pendiente (listas, Inicio, buscador y asistente). El Calendario usa todas.
+- **Qué se ve:** `store.visibleTasks()` deja, por serie, **solo la de hoy** (o, si hoy no toca, la primera futura); la de mañana no se adelanta. El Calendario usa todas.
+- **Marcar y que vuelva:** una diaria hecha **se queda marcada ~1,6 s** (`store.isLingering`, `LINGER_MS`) y luego **sale de las listas** (`store.isResting`: repite, está hecha y ya no está en ese margen). La ocurrencia de mañana ya existe sin marcar y aparece al cambiar el día (no hay que hacer nada: `visibleTasks` vuelve a elegir «la de hoy»). Un aviso con «Deshacer» (`repeatDoneToast`) dice cuándo vuelve. El filtro «Hechas» muestra las de hoy; el Calendario, todas.
 - **Editar y borrar:** `updateSeries(id, patch, 'one' | 'following')`, `removeOccurrences(id, 'one' | 'following' | 'all')` y `restoreOccurrences(token)` para el *Deshacer*; `setSeriesEnd(id, hasta)` cambia el final.
 - Una tarea de una serie **no cuenta como atrasada** y **no pertenece a un proyecto** (`projectId` queda en `null`). El aviso de vencimiento solo considera la de hoy (`r: 1` en el resumen que lee el service worker).
 - Una versión anterior de Zeus vería cada día como una tarea suelta: actualiza todos los dispositivos antes de vincular.
@@ -135,12 +136,15 @@ Una nota es de **texto** (la de siempre) o de un tipo artístico. El tipo se eli
 - **Validación**: `Z.noteTypes.normalize(type, data)` se ejecuta al cargar, restaurar una copia y combinar con otro dispositivo; descarta lo que no encaja (ids repetidos, conexiones a ideas que no existen, fechas imposibles, colores fuera de la paleta, coordenadas fuera del lienzo) y recorta a los límites. Un tipo desconocido se convierte en `texto`.
 - **Combinar dispositivos**: la nota se trata como una pieza (gana la modificada más recientemente, entera). Una versión anterior de Zeus no conoce `type` ni `data`: muestra el texto derivado y, si la edita, pierde el contenido artístico. Por eso la guía pide actualizar todos los dispositivos antes de vincular.
 - **Táctil**: en el mapa, `touch-action` no sirve en elementos internos de un SVG, así que el arrastre de una idea bloquea el desplazamiento en su `touchstart`; el resto del lienzo sí se desplaza. El lienzo de dibujo es el `<svg>` raíz y usa `touch-action: none`.
+- **Ampliar, zoom y Mover.** `js/expand.js` (`Z.expand.attach(nodo, alCambiar)`) devuelve el botón «Ampliar/Reducir»: no mueve el editor de sitio, solo le pone la clase `is-expanded` (`position: fixed; inset: 0; z-index: 55`) y `has-expanded` al `<body>` (oculta el asistente y bloquea el desplazamiento de `main`). Sale con Esc (salvo que haya un diálogo abierto) o al cambiar de ruta, y **sobrevive a un repintado de la vista** si la ruta es la misma. Con el teclado del teléfono abierto, `visualViewport` reduce el editor al área visible. En el dibujo el zoom es el ancho CSS del `<svg>` (40–600 %), así que `getScreenCTM()` sigue convirtiendo bien los toques; el pellizco usa los `pointer events` táctiles y cancela el trazo que se estaba haciendo; «Mover» y los dos dedos desplazan el contenedor.
 - **Espacio**: los datos viven en el mismo `localStorage` (≈5 MB para todo Zeus). Un dibujo lleno ocupa unos 150 KB (más si tiene muchas zonas pintadas; el límite de 20 000 puntos cuenta también sus contornos). Si no cabe, el almacén avisa («No se pudo guardar…»).
 - Las tarjetas guardan el estado del repaso (`box`, `due`) dentro de la nota; `Z.noteTypes.cards` es lógica pura (`due`, `answer`) que se prueba sin pantalla.
 
 ## Libros
 
 Sección para escribir textos largos (una novela, un trabajo, un diario) en capítulos, con una hoja de aspecto de papel. Rutas: `/libros` (lista), `/libros/:id` (índice de capítulos) y `/libros/:id/:capítulo` (editor). En el móvil se ve una cosa a la vez (índice o editor); en el escritorio, las dos lado a lado.
+
+**Ampliar y zoom del texto.** El capítulo tiene un botón «Ampliar» (`Z.expand`, ver *Notas artísticas*) que lo pone a pantalla completa: la barra de formato queda arriba y solo se desplaza la hoja. «−  100 %  +» cambia `--rt-zoom` de la hoja (80–200 %): es solo la escala en pantalla, no entra en el texto guardado, ni en `.docx`, ni en la impresión. El valor se recuerda en `localStorage` (`zeus:text-zoom`) de ese navegador y no se sincroniza. En las historietas se amplía el editor entero (herramientas como iconos en pantallas pequeñas).
 
 **Dónde viven los datos (diseño híbrido).** Una sola clave de `localStorage` no aguanta un libro (≈5 MB para todo Zeus), así que se reparte:
 
@@ -220,6 +224,7 @@ css/
   views.css                cada vista
 js/
   config.js, dates.js      constantes y utilidades de fechas
+  expand.js                modo «Ampliar»: pone un editor a pantalla completa (dibujo, capítulos, historietas)
   note-types.js            tipos de nota (mapa, Cornell, tarjetas, dibujo): límites, validación y texto
   books-db.js              texto de los libros e imágenes de las historietas en IndexedDB (con respaldo en localStorage) y borradores
   comic.js                 modelo de historietas: tipos, distribuciones, validación y guion (lógica pura)
@@ -253,7 +258,7 @@ tools/                     herramientas para quien edita el código (no se carga
 
 ## Si cambias el código
 
-El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v11` → `zeus-v12`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
+El service worker guarda los archivos listados en `PRECACHE` (en `sw.js`). Si **añades o quitas archivos**, actualiza esa lista; si **cambias archivos**, sube el número de `CACHE` (`zeus-v12` → `zeus-v13`) para que los dispositivos descarguen la versión nueva. Como Zeus pide primero la red, olvidarse de subir el número no deja a nadie con una versión vieja mientras haya conexión, pero sí sin los archivos nuevos al usarlo sin conexión.
 
 Para probarlo en local necesitas un servidor, porque los service workers no funcionan desde `file://`:
 

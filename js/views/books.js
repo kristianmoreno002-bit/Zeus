@@ -390,6 +390,46 @@
     if (stats) stats.textContent = statsText(bookId);
   }
 
+  /* ---------- Zoom del texto ---------- */
+
+  const TEXT_ZOOMS = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2];
+  const ZOOM_KEY = 'zeus:text-zoom';
+  const BASE_ZOOM = 1.1875; // el mismo valor que --rt-zoom en views.css
+  let textZoom = (() => {
+    try {
+      const v = parseFloat(localStorage.getItem(ZOOM_KEY));
+      return TEXT_ZOOMS.includes(v) ? v : 1;
+    } catch (e) {
+      return 1;
+    }
+  })();
+
+  /** Botones «A−  100 %  A+» que cambian cómo se ve el texto de la hoja en pantalla. */
+  function textZoomControl(surface) {
+    const label = h('span', { class: 'text-zoom__val', id: 'text-zoom', role: 'status', 'aria-live': 'polite' });
+    const apply = () => {
+      surface.style.setProperty('--rt-zoom', String(+(BASE_ZOOM * textZoom).toFixed(4)));
+      label.textContent = Math.round(textZoom * 100) + ' %';
+      out.disabled = textZoom <= TEXT_ZOOMS[0];
+      inn.disabled = textZoom >= TEXT_ZOOMS[TEXT_ZOOMS.length - 1];
+    };
+    const step = (d) => {
+      const k = Math.max(0, Math.min(TEXT_ZOOMS.length - 1, TEXT_ZOOMS.indexOf(textZoom) + d));
+      textZoom = TEXT_ZOOMS[k];
+      try {
+        localStorage.setItem(ZOOM_KEY, String(textZoom));
+      } catch (e) {
+        /* sin almacenamiento: el zoom vale solo para esta pantalla */
+      }
+      apply();
+    };
+    const out = h('button', { class: 'icon-btn icon-btn--sm', type: 'button', id: 'text-zoom-out', title: 'Letra más pequeña en pantalla', 'aria-label': 'Reducir el texto en pantalla', onclick: () => step(-1) }, icon('minus'));
+    const inn = h('button', { class: 'icon-btn icon-btn--sm', type: 'button', id: 'text-zoom-in', title: 'Letra más grande en pantalla', 'aria-label': 'Ampliar el texto en pantalla', onclick: () => step(1) }, icon('plus'));
+    const node = h('div', { class: 'text-zoom', role: 'group', 'aria-label': 'Zoom del texto', title: 'Solo cambia cómo lo ves aquí: no cambia el tamaño de letra del libro' }, out, label, inn);
+    apply();
+    return { node, sync: apply };
+  }
+
   /* ---------- Editor de capítulo ---------- */
 
   function chapterEditor(book, chapter, list) {
@@ -493,19 +533,27 @@
       });
     }
 
+    // Zoom del texto (solo cómo se ve en pantalla; no cambia el tamaño de letra del libro)
+    const zoomBox = comic ? null : textZoomControl(editor.surface);
+
     const prev = list[i - 1];
     const next = list[i + 1];
     const hop = (c, dir) => h('a', { class: 'btn btn--ghost btn--sm', href: '#/libros/' + book.id + '/' + c.id }, dir < 0 ? icon('chevron-left') : null, dir < 0 ? 'Capítulo anterior' : 'Capítulo siguiente', dir > 0 ? icon('chevron-right') : null);
 
-    const article = h(
-      'article',
-      { class: 'chapter-editor', 'aria-label': 'Capítulo ' + (i + 1) },
+    const article = h('article', { class: 'chapter-editor', 'aria-label': 'Capítulo ' + (i + 1) });
+    // «Ampliar»: el capítulo a toda la pantalla (para escribir o dibujar mejor desde el teléfono)
+    const expandBtn = Z.expand.attach(article, (isOn) => {
+      if (zoomBox) zoomBox.sync();
+    });
+    const parts = [
       h(
         'div',
         { class: 'chapter-editor__bar' },
         h('a', { class: 'back-link books__back', href: '#/libros/' + book.id }, icon('chevron-left'), 'Índice'),
         counts,
-        status
+        status,
+        zoomBox ? zoomBox.node : null,
+        expandBtn
       ),
       comic ? null : editor.toolbar,
       comic
@@ -518,8 +566,9 @@
         next ? hop(next, 1) : null,
         h('span', { class: 'spacer' }),
         h('button', { class: 'btn btn--danger btn--sm', type: 'button', id: 'chapter-delete', onclick: () => removeChapter(book, chapter) }, icon('trash'), 'Eliminar capítulo')
-      )
-    );
+      ),
+    ];
+    article.append(...parts.filter(Boolean));
 
     if (focusTitleOf === chapter.id) {
       // Se busca el título «vivo» un instante después: al crear el capítulo la pantalla se pinta dos veces

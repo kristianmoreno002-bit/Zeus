@@ -374,7 +374,19 @@
 
   function toggleDone(id) {
     const t = getTask(id);
-    if (t) updateTask(id, { status: t.status === 'done' ? 'todo' : 'done' });
+    if (!t) return;
+    const done = t.status !== 'done';
+    if (t.repeat) {
+      if (done) {
+        // se sigue viendo marcada un momento y luego sale de las listas
+        lingering.set(id, Date.now() + LINGER_MS);
+        setTimeout(() => {
+          lingering.delete(id);
+          emit();
+        }, LINGER_MS + 40);
+      } else lingering.delete(id);
+    }
+    updateTask(id, { status: done ? 'done' : 'todo' });
   }
 
   function removeTask(id) {
@@ -557,18 +569,39 @@
   }
 
   /**
-   * Lo que enseñan las listas (Tareas, Inicio, búsqueda, asistente): de cada serie, la de hoy y la próxima
-   * pendiente. Los demás días solo se ven en el calendario, para que una tarea diaria no llene las listas.
+   * Lo que enseñan las listas (Tareas, Inicio, búsqueda, asistente): de cada serie, SOLO la de hoy; si hoy no
+   * hay (la serie empieza más adelante, o ese día se borró), la próxima. La de mañana no se adelanta: una tarea
+   * diaria que ya hiciste hoy vuelve a aparecer mañana, no antes. Los demás días solo se ven en el calendario.
    */
   function visibleTasks() {
     const today = D.todayISO();
-    const next = new Map();
+    const pick = new Map();
     state.tasks.forEach((t) => {
-      if (!t.repeat || t.date <= today || t.status === 'done') return;
-      const c = next.get(t.repeat.id);
-      if (!c || t.date < c.date) next.set(t.repeat.id, t);
+      if (!t.repeat || t.date < today) return;
+      const c = pick.get(t.repeat.id);
+      if (!c || t.date < c.date) pick.set(t.repeat.id, t);
     });
-    return state.tasks.filter((t) => !t.repeat || t.date === today || next.get(t.repeat.id) === t);
+    return state.tasks.filter((t) => !t.repeat || pick.get(t.repeat.id) === t);
+  }
+
+  /*
+   * Una tarea diaria ya hecha «descansa»: sale de las listas (queda en «Hechas» y en el calendario) hasta que
+   * llegue su próximo día. Justo al marcarla se sigue viendo marcada un momento, para que se note que se hizo.
+   */
+  const LINGER_MS = 1600;
+  const lingering = new Map(); // id → hasta cuándo se sigue enseñando
+
+  const isLingering = (t) => !!t.repeat && t.status === 'done' && (lingering.get(t.id) || 0) > Date.now();
+  const isResting = (t) => !!t.repeat && t.status === 'done' && !isLingering(t);
+
+  /** La siguiente ocurrencia de la serie después de hoy (o null si ya no hay más). */
+  function nextOccurrence(t) {
+    const today = D.todayISO();
+    let best = null;
+    state.tasks.forEach((x) => {
+      if (x.repeat && t.repeat && x.repeat.id === t.repeat.id && x.date > today && (!best || x.date < best.date)) best = x;
+    });
+    return best;
   }
 
   /* Proyectos */
@@ -1304,7 +1337,7 @@
       return () => listeners.delete(fn);
     },
     getTask, addTask, updateTask, toggleDone, removeTask, restoreTask,
-    updateSeries, removeOccurrences, restoreOccurrences, setSeriesEnd, ensureSeries, visibleTasks,
+    updateSeries, removeOccurrences, restoreOccurrences, setSeriesEnd, ensureSeries, visibleTasks, isResting, isLingering, nextOccurrence,
     getProject, addProject, updateProject, removeProject, restoreProject, projectStats, projectComplete,
     getNote, addNote, updateNote, removeNote, restoreNote, sortedNotes,
     getCategory, addCategory, updateCategory, removeCategory, restoreCategory, noteColor,
@@ -1315,10 +1348,33 @@
     exportFull, snapshotFull, mergeRemoteFull, onFlush, purgeImages,
   };
 
+  /**
+   * Si cambió el día con Zeus abierto, crea lo que falte y avisa a las pantallas para que se repinten:
+   * la tarea diaria que marcaste ayer vuelve hoy sin marcar, sin tener que recargar.
+   */
+  let lastDay = D.todayISO();
+  function dayChanged() {
+    const now = D.todayISO();
+    if (now === lastDay) return false;
+    lastDay = now;
+    ensureSeries();
+    emit();
+    return true;
+  }
+  function armMidnight() {
+    const n = new Date();
+    const next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 3);
+    setTimeout(() => {
+      dayChanged();
+      armMidnight();
+    }, Math.max(60 * 1000, next - n));
+  }
+
   // Las tareas que se repiten crean sus próximos días al arrancar, al volver a la pestaña y cada media hora
   ensureSeries();
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && ensureSeries());
-  setInterval(ensureSeries, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && !dayChanged() && ensureSeries());
+  setInterval(() => !dayChanged() && ensureSeries(), 30 * 60 * 1000);
+  armMidnight();
 
   // Al arrancar, se limpian los textos de capítulos que se borraron en una sesión anterior
   setTimeout(() => {
